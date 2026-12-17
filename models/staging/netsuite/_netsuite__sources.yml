@@ -1,0 +1,11 @@
+version: 2
+
+# Raw CSV extracts read in place, every column VARCHAR. Casting and parsing happen in staging so bad values stay visible.
+sources:
+  - name: netsuite
+    description: NetSuite extract of finance adjustments.
+    schema: raw
+    tables:
+      - name: netsuite_billing_adjustments
+        description: Credit memos, guarantee credits, savings true-ups and fees posted by Finance.
+        meta: {external_location: "read_csv('data/netsuite_billing_adjustments.csv', header = true, all_varchar = true)"}

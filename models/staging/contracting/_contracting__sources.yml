@@ -1,0 +1,11 @@
+version: 2
+
+# Raw CSV extracts read in place, every column VARCHAR. Casting and parsing happen in staging so bad values stay visible.
+sources:
+  - name: contracting
+    description: Contracting system extract (fee terms).
+    schema: raw
+    tables:
+      - name: contract_fee_schedule
+        description: Contract fee lines. fee_type is CASE_RATE or PLATFORM_FEE.
+        meta: {external_location: "read_csv('data/contract_fee_schedule.csv', header = true, all_varchar = true)"}

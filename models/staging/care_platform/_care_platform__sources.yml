@@ -1,0 +1,11 @@
+version: 2
+
+# Raw CSV extracts read in place, every column VARCHAR. Casting and parsing happen in staging so bad values stay visible.
+sources:
+  - name: care_platform
+    description: Care platform extract, nominally taken 2026-06-30. Append-only status log.
+    schema: raw
+    tables:
+      - name: care_platform_episodes
+        description: One row per episode status change (REFERRED, SCHEDULED, COMPLETED, CANCELLED).
+        meta: {external_location: "read_csv('data/care_platform_episodes.csv', header = true, all_varchar = true)"}

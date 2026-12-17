@@ -1,0 +1,22 @@
+version: 2
+
+models:
+  - name: stg_netsuite__billing_adjustments
+    description: NetSuite finance adjustments, 1:1 with source. Duplicates retained so tests can see them.
+    columns:
+      - name: memo_id
+        data_tests:
+          - not_null
+          - unique:
+              config: {severity: warn}  # DQ-15: CM-10491 posted twice
+      - name: program_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_salesforce__programs'), field: program_id}
+              config: {severity: warn}  # DQ-17: PRG-299 does not exist
+      - name: billing_month
+        description: First day of the billing month. Parsed from YYYY-MM, YYYY-M or MM/YYYY.
+        data_tests: [not_null]  # error: an unparsed month would silently drop an adjustment (DQ-16)
+      - name: adjustment_usd
+        data_tests: [not_null]

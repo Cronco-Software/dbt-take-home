@@ -1,0 +1,14 @@
+version: 2
+
+# Raw CSV extracts read in place, every column VARCHAR. Casting and parsing happen in staging so bad values stay visible.
+sources:
+  - name: salesforce
+    description: Salesforce CRM extract (employer accounts and benefit programs).
+    schema: raw
+    tables:
+      - name: salesforce_accounts
+        description: Employer client accounts. Subsidiaries, unions and affiliates point to a parent via parent_account_id.
+        meta: {external_location: "read_csv('data/salesforce_accounts.csv', header = true, all_varchar = true)"}
+      - name: salesforce_programs
+        description: One row per employer benefit program.
+        meta: {external_location: "read_csv('data/salesforce_programs.csv', header = true, all_varchar = true)"}

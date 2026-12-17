@@ -1,0 +1,8 @@
+# Read from the repo root: dbt looks for profiles.yml in the working directory first.
+carrum_revenue:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: carrum.duckdb
+      threads: 4

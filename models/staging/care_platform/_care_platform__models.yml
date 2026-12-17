@@ -1,0 +1,49 @@
+version: 2
+
+models:
+  - name: stg_care_platform__episode_events
+    description: >
+      Care platform status log, 1:1 with source: one row per raw status-change record. Exact duplicates are
+      kept here on purpose so the tests below report them; deduplication happens downstream.
+    columns:
+      - name: episode_id
+        data_tests: [not_null]
+      - name: fee_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_contracting__fee_schedule'), field: fee_id}
+              config: {severity: warn}  # DQ-08: FEE-999 (test records) does not exist
+      - name: episode_status
+        data_tests:
+          - accepted_values:
+              arguments: {values: ['REFERRED', 'SCHEDULED', 'COMPLETED', 'CANCELLED']}
+      - name: surgery_date
+        description: Parsed from ISO or US (MM/DD/YYYY) format.
+        data_tests:
+          - not_null:
+              config: {severity: warn}  # DQ-05: 5 COMPLETED episodes have no surgery date
+      - name: record_updated_at
+        data_tests: [not_null]
+      - name: is_test_record
+        description: True for synthetic test records (member_id TEST-*, provider PRV-TEST).
+        data_tests:
+          - accepted_values:
+              name: dq09_no_test_records
+              arguments: {values: [false]}
+              config: {severity: warn}  # DQ-09: 15 test episodes on FEE-999
+    data_tests:
+      - unique_combination_of_columns:
+          name: dq01_episode_event_rows_unique
+          arguments: {combination_of_columns: [episode_id, record_updated_at, episode_status]}
+          config: {severity: warn}  # DQ-01: 22 exact duplicate rows
+      - expression_is_true:
+          name: dq04_surgery_date_parses
+          arguments: {expression: "surgery_date_raw is null or surgery_date is not null"}  # error: an unparsed date would silently drop revenue
+      - expression_is_true:
+          name: dq11_records_not_after_extract_date
+          arguments: {expression: "record_updated_at < date '{{ var('as_of_date') }}' + interval 1 day"}
+          config: {severity: warn}  # DQ-11: 92 records dated after the 2026-06-30 extract
+      - expression_is_true:
+          name: invoice_month_only_on_completed
+          arguments: {expression: "(episode_status = 'COMPLETED') = (invoice_month is not null)"}

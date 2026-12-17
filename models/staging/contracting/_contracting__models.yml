@@ -1,0 +1,34 @@
+version: 2
+
+models:
+  - name: stg_contracting__fee_schedule
+    description: Contract fee lines, 1:1 with source. discount_pct_raw is kept exactly as entered.
+    columns:
+      - name: fee_id
+        data_tests: [unique, not_null]
+      - name: program_id
+        data_tests:
+          - not_null:
+              config: {severity: warn}  # DQ-07: FEE-390 and FEE-490 have no program
+          - relationships:
+              arguments: {to: ref('stg_salesforce__programs'), field: program_id}
+      - name: fee_type
+        data_tests:
+          - accepted_values:
+              arguments: {values: ['CASE_RATE', 'PLATFORM_FEE']}
+      - name: rate
+        data_tests: [not_null]
+      - name: discount_pct_raw
+        description: Discount as entered by humans in the contracting tool. Mixed scale (0.1 and 5.0 both occur). Null means no discount.
+        data_tests:
+          - expression_is_true:
+              name: dq06_discount_pct_raw_is_a_fraction
+              arguments: {expression: "discount_pct_raw is null or discount_pct_raw between 0 and 1"}
+              config: {severity: warn}  # DQ-06: FEE-303 = 5.0, FEE-308 = 12.0
+    data_tests:
+      - expression_is_true:
+          name: fee_schedule_effective_window_is_valid
+          arguments: {expression: "effective_start <= effective_end"}
+      - expression_is_true:
+          name: case_rate_lines_have_projection
+          arguments: {expression: "fee_type <> 'CASE_RATE' or projected_episodes > 0"}

@@ -1,0 +1,4 @@
+# Top-level dependencies. Compile with:
+#   pip-compile --generate-hashes --allow-unsafe requirements.in
+dbt-core==1.12.*
+dbt-duckdb==1.12.*
