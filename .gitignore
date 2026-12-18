@@ -11,3 +11,4 @@ __pycache__/
 # Local Claude Code dev context: keep out of the repo the reviewer's LLM will read
 .claude/
 CLAUDE.local.md
+dbt_internal_packages/

@@ -55,4 +55,10 @@ Running log for findings.md §4b (AI usage) and §4c (one catch). One entry per 
    - **Produced:** `test_discount_pct_normalized_rescales_percents` in `_contracting__models.yml`. Cases: null, 0, 0.1, 1.0 (the boundary), 5.0, 12.0 and 12.5. The input fixture is `format: sql` with VARCHAR literals, because dbt can't look up column types on the CSV-in-place source (the first `format: csv` attempt errored).
    - **Validated:** passes against a scratch DuckDB. Changing one expected value on purpose makes it fail, and the change was then reverted.
    - **Revised:** after Eric changed the rule from `> 1` to `>= 1`, FEE-D (1.0) now expects 0.01 and the description says 1.0 means 1%. Passes.
-   - **Accepted / rejected:** _pending Eric's review_
+   - **Accepted / rejected:** lgtm
+
+7. **Financial quarters seed** (2026-12-18, Claude Code / Claude Opus 5.5)
+   - **Asked:** create a seed of financial quarter dates, with boundaries chosen from the range of the source data and the brief's rules.
+   - **Produced:** `seeds/financial_quarters.csv` (2025-Q4 through 2027-Q1), `seeds/_seeds.yml` with descriptions, column types, key tests and a three-month-span test, and `seed-paths` plus `+schema: seeds` in `dbt_project.yml`.
+   - **Validated:** profiled the date range across every source date column: earliest 2025-11-17 (`record_updated_at`), latest 2027-03-31 (fee `effective_end`, program `term_end_date`). Calendar quarters follow from the brief's "Q2 2026: April, May and June". Seed and 10 data tests build in a scratch DuckDB.
+   - **Accepted / rejected:** lgtm

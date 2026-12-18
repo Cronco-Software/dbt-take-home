@@ -62,6 +62,16 @@
 
 *Proposed real fix*: This is likely a source data issue that would need to be observed by our data systems, but would need to be corrected in the source systems.
 
+### Orphaned child account
+
+*Detected with*: Initially detected Initially detected visually scanning rows during initial EDA.  Confirmed with relationship test. 1 row in the accounts data with an invalid parent_account_id value.
+
+*Material impact*: Naive parent rollup would exclude Harrow Hospitality Group, equating $75,900 case + $37,500 platform + $4,800.76 adjustments = $118,200.76 for Q2 reporting.
+
+*Resolution for demo*: Coalesce parent/child information for rollups to default an orphaned child as a stand-alone account.
+
+*Proposed real fix*: Observed by analytics, corrected in source system.
+
 ### Episodes on a fee_id missing from the fee schedule
 
 *Detected with*: relationships test. Found 15 rows on FEE-999. Test: `relationships` episodes.fee_id → fee_schedule (warn).
@@ -72,6 +82,15 @@
 
 *Proposed real fix*: Upstream.
 
+### Duplicate credit memo
+
+*Detected with*: Detected with proactive unique test.  1 Billing adjustment CM-10491 appears to be duplicated.
+
+*Material impact*: Credit of $5,039.37 applied twice if not deduplicated.
+
+*Resolution for demo*: Deduplicated in intermediate model
+
+*Proposed real fix*: Observed by analytics, corrected in source system.
 
 ### DQ-10: Episodes on a PLATFORM_FEE line
 
@@ -81,7 +100,7 @@
 
 *Resolution for demo*: Exclude from revenue and pacing, and flag. Or re-point to FEE-306 (decision).
 
-*Proposed real fix*: Upstream (care platform fee assignment).
+*Proposed real fix*: Observed by analytics, corrected in source system.
 
 ### DQ-11: Records dated after the extract date
 
@@ -91,7 +110,7 @@
 
 *Resolution for demo*: Current status = latest record on or before `as_of_date` (decision; parameterized).
 
-*Proposed real fix*: Upstream (extract metadata) and model.
+*Proposed real fix*: Observed by analytics, corrected in source system.
 
 ### DQ-12: Completed episodes before their fee line's start
 
@@ -101,37 +120,10 @@
 
 *Resolution for demo*: Decision: re-point to FEE-309, or exclude and flag.
 
-*Proposed real fix*: Upstream.
+*Proposed real fix*: Observed by analytics, corrected in source system.
 
-### DQ-13: Orphan parent account
 
-*Detected with*: relationships on parent_account_id. EMP-108 (Harrow) points to EMP-150, which doesn't exist. Test: `relationships` parent_account_id (warn).
 
-*Material impact*: 2a: rolling up through the parent with an inner join drops Harrow entirely: **$75,900** case + **$37,500** platform + **$4,800.76** adjustments = $118,200.76 Q2.
-
-*Resolution for demo*: Treat as its own top-level account.
-
-*Proposed real fix*: Upstream (Salesforce).
-
-### DQ-14: Duplicate account
-
-*Detected with*: Case-insensitive name uniqueness. EMP-102 "alder ridge logistics " (lowercase, trailing space) duplicates EMP-101; its parent is EMP-101. Test: `dq14_account_name_unique_case_insensitive` (warn).
-
-*Material impact*: 2a: grouping by account instead of parent splits Alder Ridge into two lines (PRG-202: $23,940 case, −$5,785.89 adjustments in Q2).
-
-*Resolution for demo*: Roll up via parent_account_id.
-
-*Proposed real fix*: Upstream (merge in Salesforce).
-
-### DQ-15: Duplicate credit memo
-
-*Detected with*: unique on memo_id. CM-10491 (PRG-209, Apr, −$5,039.37) appears twice. Test: `unique` memo_id (warn).
-
-*Material impact*: 2a: Q2 understated by **$5,039.37** if not deduped.
-
-*Resolution for demo*: Dedupe in intermediate.
-
-*Proposed real fix*: Upstream (NetSuite export).
 
 ### DQ-16: Mixed billing_month formats
 
@@ -145,13 +137,13 @@
 
 ### DQ-17: Adjustment on a nonexistent program
 
-*Detected with*: relationships. CM-10812 on PRG-299, −$3,150 (May). Test: `relationships` program_id (warn).
+*Detected with*: Detected with proactive relationship test.  1 billing adjustment (CM-10812) references a program that does not exist in the programs data.
 
-*Material impact*: 2a: **$3,150** can't be attributed to an employer.
+*Material impact*: $3,150 can't be attributed to an employer.
 
-*Resolution for demo*: Exclude from employer lines; report as unattributed (decision).
+*Resolution for demo*: Excluded from program/employer level analysis, reported as "UNKNOWN" for program/employer in other grains.
 
-*Proposed real fix*: Upstream (Finance).
+*Proposed real fix*: 
 
 ### DQ-18: Positive "performance guarantee credits"
 

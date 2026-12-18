@@ -12,7 +12,7 @@ models:
         data_tests:
           - not_null
           - unique:
-              config: {severity: warn}  # DQ-15: CM-10491 posted twice
+              config: {severity: warn}
       - name: program_id
         description: Employer program the adjustment applies to.
         data_tests:

@@ -25,3 +25,7 @@ The 'alder ridge logistics' child account of 'Alder Ridge Logistics' is a data e
 
 ## The apparent scale discrepancy in fee schedules is a data formatting issue and not a data entry issue
 The "is it 12% or 1,200% ?" question that arises when looking at fee schedule discounts is an expected difference in data formatting and we should be normalizing those values.
+
+## The parent-chid relationship between accounts is only 1 layer deep
+We could potentially have infinitely-deep layers of the parent/child account hierarchy, but for the purposes of this demo a child account can only be associated with a top-level account that is it's own parent. 
+

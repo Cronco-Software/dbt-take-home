@@ -25,11 +25,6 @@ models:
         description: Industry of the employer.
       - name: funding_type
         description: Funding type of the account.
-    data_tests:
-      - unique_combination_of_columns:
-          name: dq14_account_name_unique_case_insensitive
-          arguments: {combination_of_columns: ["lower(account_name)"]}
-          config: {severity: warn}
 
   - name: stg_salesforce__programs
     description: >

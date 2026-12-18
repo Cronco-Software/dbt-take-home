@@ -1,0 +1,37 @@
+version: 2
+
+seeds:
+  - name: financial_quarters
+    description: >
+      Financial quarters, one row per quarter. Quarters follow the calendar year: Q2 2026 is April, May and
+      June 2026. A month belongs to the quarter whose start and end dates contain it.
+    config:
+      column_types:
+        quarter_label: varchar
+        fiscal_year: integer
+        fiscal_quarter: integer
+        quarter_start_date: date
+        quarter_end_date: date
+    columns:
+      - name: quarter_label
+        description: Quarter name in the form YYYY-QN, for example 2026-Q2.
+        data_tests: [unique, not_null]
+      - name: fiscal_year
+        description: Year the quarter belongs to. Equal to the calendar year.
+        data_tests: [not_null]
+      - name: fiscal_quarter
+        description: Quarter number within the year, 1 to 4.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: [1, 2, 3, 4]}
+      - name: quarter_start_date
+        description: First day of the quarter.
+        data_tests: [unique, not_null]
+      - name: quarter_end_date
+        description: Last day of the quarter, inclusive.
+        data_tests: [unique, not_null]
+    data_tests:
+      - expression_is_true:
+          name: financial_quarters_are_three_months
+          arguments: {expression: "quarter_end_date = quarter_start_date + interval 3 month - interval 1 day"}
