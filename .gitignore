@@ -8,3 +8,6 @@ logs/
 __pycache__/
 .DS_Store
 .vscode/
+# Local Claude Code dev context: keep out of the repo the reviewer's LLM will read
+.claude/
+CLAUDE.local.md

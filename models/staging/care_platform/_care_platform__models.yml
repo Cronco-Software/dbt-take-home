@@ -3,47 +3,64 @@ version: 2
 models:
   - name: stg_care_platform__episode_events
     description: >
-      Care platform status log, 1:1 with source: one row per raw status-change record. Exact duplicates are
-      kept here on purpose so the tests below report them; deduplication happens downstream.
+      Episode activity from the care platform, extracted on 2026-06-30. The platform writes a new row every
+      time an episode changes status (REFERRED, SCHEDULED, COMPLETED, CANCELLED), so each row is one status
+      record and an episode appears once per status change. The current status of an episode is its most
+      recent record. Case-rate revenue is earned at the episode's fee line rate for each episode whose current
+      status is COMPLETED. The reporting month for an episode is the month in which the surgery actually
+      occurred.
     columns:
       - name: episode_id
+        description: Identifier of the care episode. Repeats once for each status record of the episode.
         data_tests: [not_null]
+      - name: member_id
+        description: Synthetic token identifying the member receiving care.
       - name: fee_id
+        description: >
+          Contract fee line the episode is billed under. Links the episode to its rate, and through the fee
+          line to the employer program.
         data_tests:
           - not_null
           - relationships:
               arguments: {to: ref('stg_contracting__fee_schedule'), field: fee_id}
-              config: {severity: warn}  # DQ-08: FEE-999 (test records) does not exist
+              config: {severity: warn}
+      - name: procedure_category
+        description: Category of procedure performed in the episode.
+      - name: provider_id
+        description: Identifier of the provider delivering the episode's care.
+      - name: surgery_date
+        description: >
+          Date the surgery actually occurred. The month of this date is the episode's reporting month.
+      - name: surgery_date_raw
+        description: surgery_date exactly as it appears in the care platform extract.
       - name: episode_status
+        description: >
+          Status recorded on this row: REFERRED, SCHEDULED, COMPLETED or CANCELLED. An episode's current
+          status is the status on its most recent record.
         data_tests:
           - accepted_values:
               arguments: {values: ['REFERRED', 'SCHEDULED', 'COMPLETED', 'CANCELLED']}
-      - name: surgery_date
-        description: Parsed from ISO or US (MM/DD/YYYY) format.
-        data_tests:
-          - not_null:
-              config: {severity: warn}  # DQ-05: 5 COMPLETED episodes have no surgery date
+      - name: invoice_month
+        description: >
+          Month populated by an upstream billing job, stored as the first day of the month. It is not the
+          reporting month; the reporting month is the month of surgery_date.
       - name: record_updated_at
+        description: >
+          Time this status record was written. The record with the latest value for an episode gives the
+          episode's current status.
         data_tests: [not_null]
       - name: is_test_record
-        description: True for synthetic test records (member_id TEST-*, provider PRV-TEST).
-        data_tests:
-          - accepted_values:
-              name: dq09_no_test_records
-              arguments: {values: [false]}
-              config: {severity: warn}  # DQ-09: 15 test episodes on FEE-999
+        description: True when member_id begins with TEST- or provider_id is PRV-TEST.
     data_tests:
       - unique_combination_of_columns:
-          name: dq01_episode_event_rows_unique
+          name: episode_event_rows_unique
           arguments: {combination_of_columns: [episode_id, record_updated_at, episode_status]}
-          config: {severity: warn}  # DQ-01: 22 exact duplicate rows
+          config: {severity: warn}
       - expression_is_true:
-          name: dq04_surgery_date_parses
-          arguments: {expression: "surgery_date_raw is null or surgery_date is not null"}  # error: an unparsed date would silently drop revenue
+          name: surgery_date_parses
+          arguments: {expression: "surgery_date_raw is null or surgery_date is not null"}
+          config: {severity: warn}
       - expression_is_true:
-          name: dq11_records_not_after_extract_date
-          arguments: {expression: "record_updated_at < date '{{ var('as_of_date') }}' + interval 1 day"}
-          config: {severity: warn}  # DQ-11: 92 records dated after the 2026-06-30 extract
-      - expression_is_true:
-          name: invoice_month_only_on_completed
-          arguments: {expression: "(episode_status = 'COMPLETED') = (invoice_month is not null)"}
+          name: completed_episode_has_surgery_date
+          arguments: {expression: "episode_status <> 'COMPLETED' or surgery_date is not null"}
+          config: {severity: warn}

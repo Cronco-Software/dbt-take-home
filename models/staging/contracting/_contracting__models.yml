@@ -2,29 +2,58 @@ version: 2
 
 models:
   - name: stg_contracting__fee_schedule
-    description: Contract fee lines, 1:1 with source. discount_pct_raw is kept exactly as entered.
+    description: >
+      Contract terms from the contracting system, one row per fee line. Each fee line belongs to an employer
+      program and has a fee_type of CASE_RATE or PLATFORM_FEE. A CASE_RATE line earns its rate for each
+      episode on the line whose current status is COMPLETED. A PLATFORM_FEE line earns its rate in full for
+      each calendar month the line is effective, regardless of episodes. Discounts apply to gross revenue for
+      the fee line.
     columns:
       - name: fee_id
+        description: Identifier of the contract fee line. Episodes reference it to identify their rate.
         data_tests: [unique, not_null]
       - name: program_id
+        description: Employer program the fee line belongs to.
         data_tests:
           - not_null:
-              config: {severity: warn}  # DQ-07: FEE-390 and FEE-490 have no program
+              config: {severity: warn}
           - relationships:
               arguments: {to: ref('stg_salesforce__programs'), field: program_id}
+              config: {severity: warn}
       - name: fee_type
+        description: >
+          CASE_RATE (revenue per completed episode) or PLATFORM_FEE (monthly revenue for the program,
+          not a function of episodes).
         data_tests:
           - accepted_values:
               arguments: {values: ['CASE_RATE', 'PLATFORM_FEE']}
       - name: rate
+        description: >
+          For CASE_RATE lines, the revenue for each completed episode. For PLATFORM_FEE lines, the revenue
+          for each calendar month the fee line is effective. Gross of discount.
         data_tests: [not_null]
+      - name: projected_episodes
+        description: >
+          CASE_RATE lines only. The episode volume Carrum and the employer projected over the fee line's full
+          effective window. Pacing compares completed episodes to this volume, pro-rated to the share of the
+          effective window that has elapsed as of 2026-06-30.
       - name: discount_pct_raw
-        description: Discount as entered by humans in the contracting tool. Mixed scale (0.1 and 5.0 both occur). Null means no discount.
+        description: >
+          Discount on the fee line, as entered by humans in the contracting tool over several years. Applies
+          to gross revenue for the fee line.
+      - name: discount_pct_normalized
+        description:
+          Discount on the fee line, as entered by humans in the contracting tool over several years. Applies
+          to gross revenue for the fee line.  Values are normalized to the scale between 0 and 1.
         data_tests:
           - expression_is_true:
-              name: dq06_discount_pct_raw_is_a_fraction
-              arguments: {expression: "discount_pct_raw is null or discount_pct_raw between 0 and 1"}
-              config: {severity: warn}  # DQ-06: FEE-303 = 5.0, FEE-308 = 12.0
+              name: discount_pct_raw_is_a_fraction
+              arguments: {expression: "discount_pct_normalized is null or (discount_pct_normalized >= 0 and discount_pct_normalized < 1)"}
+              config: {severity: warn}
+      - name: effective_start
+        description: Start of the fee line's effective window.
+      - name: effective_end
+        description: End of the fee line's effective window.
     data_tests:
       - expression_is_true:
           name: fee_schedule_effective_window_is_valid
@@ -32,3 +61,39 @@ models:
       - expression_is_true:
           name: case_rate_lines_have_projection
           arguments: {expression: "fee_type <> 'CASE_RATE' or projected_episodes > 0"}
+
+unit_tests:
+  - name: test_discount_pct_normalized_rescales_percents
+    description: >
+      discount_pct is entered either as a fraction (0.1 = 10%) or as a percent (5.0 = 5%).
+      Values above 1 are treated as percents and divided by 100; values from 0 to 1 and nulls pass through.
+    model: stg_contracting__fee_schedule
+    given:
+      - input: source('contracting', 'contract_fee_schedule')
+        # The source reads the CSV in place as all-VARCHAR, so the fixture is SQL with VARCHAR literals.
+        format: sql
+        rows: |
+          select 'FEE-A' as fee_id, 'PRG-1' as program_id, 'CASE_RATE' as fee_type, '1000.0' as rate, '10.0' as projected_episodes, null::varchar as discount_pct, '2026-01-01' as effective_start, '2026-12-31' as effective_end
+          union all
+          select 'FEE-B' as fee_id, 'PRG-1' as program_id, 'CASE_RATE' as fee_type, '1000.0' as rate, '10.0' as projected_episodes, '0'::varchar as discount_pct, '2026-01-01' as effective_start, '2026-12-31' as effective_end
+          union all
+          select 'FEE-C' as fee_id, 'PRG-1' as program_id, 'CASE_RATE' as fee_type, '1000.0' as rate, '10.0' as projected_episodes, '0.1'::varchar as discount_pct, '2026-01-01' as effective_start, '2026-12-31' as effective_end
+          union all
+          select 'FEE-D' as fee_id, 'PRG-1' as program_id, 'CASE_RATE' as fee_type, '1000.0' as rate, '10.0' as projected_episodes, '1.0'::varchar as discount_pct, '2026-01-01' as effective_start, '2026-12-31' as effective_end
+          union all
+          select 'FEE-E' as fee_id, 'PRG-1' as program_id, 'CASE_RATE' as fee_type, '1000.0' as rate, '10.0' as projected_episodes, '5.0'::varchar as discount_pct, '2026-01-01' as effective_start, '2026-12-31' as effective_end
+          union all
+          select 'FEE-F' as fee_id, 'PRG-1' as program_id, 'CASE_RATE' as fee_type, '1000.0' as rate, '10.0' as projected_episodes, '12.0'::varchar as discount_pct, '2026-01-01' as effective_start, '2026-12-31' as effective_end
+          union all
+          select 'FEE-G' as fee_id, 'PRG-1' as program_id, 'CASE_RATE' as fee_type, '1000.0' as rate, '10.0' as projected_episodes, '12.5'::varchar as discount_pct, '2026-01-01' as effective_start, '2026-12-31' as effective_end
+    expect:
+      format: csv
+      rows: |
+        fee_id,discount_pct_raw,discount_pct_normalized
+        FEE-A,,
+        FEE-B,0,0
+        FEE-C,0.1,0.1
+        FEE-D,1.0,0.01
+        FEE-E,5.0,0.05
+        FEE-F,12.0,0.12
+        FEE-G,12.5,0.125

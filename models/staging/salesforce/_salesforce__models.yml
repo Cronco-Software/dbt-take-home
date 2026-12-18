@@ -2,30 +2,58 @@ version: 2
 
 models:
   - name: stg_salesforce__accounts
-    description: Salesforce employer accounts, 1:1 with source. Strings trimmed; no other changes.
+    description: >
+      Employer client accounts from Salesforce, one row per account. Carrum contracts with self-insured
+      employers. Some accounts are subsidiaries, unions or affiliated groups of another account, identified
+      by parent_account_id.
     columns:
       - name: account_id
+        description: Identifier of the employer client account.
         data_tests: [unique, not_null]
+      - name: account_name
+        description: Name of the account.
       - name: parent_account_id
-        description: Parent account. Equals account_id for top-level accounts.
+        description: >
+          The account this account belongs to. Subsidiaries, unions and affiliated groups point to the
+          account they are part of.
         data_tests:
           - not_null
           - relationships:
               arguments: {to: ref('stg_salesforce__accounts'), field: account_id}
-              config: {severity: warn}  # DQ-13: EMP-108 points at EMP-150, which does not exist
+              config: {severity: warn}
+      - name: industry
+        description: Industry of the employer.
+      - name: funding_type
+        description: Funding type of the account.
     data_tests:
       - unique_combination_of_columns:
           name: dq14_account_name_unique_case_insensitive
           arguments: {combination_of_columns: ["lower(account_name)"]}
-          config: {severity: warn}  # DQ-14: EMP-102 'alder ridge logistics ' duplicates EMP-101
+          config: {severity: warn}
 
   - name: stg_salesforce__programs
-    description: Salesforce employer benefit programs, 1:1 with source.
+    description: >
+      Employer benefit programs from Salesforce, one row per program (for example, an employer's orthopedic
+      and spine surgery benefit). Each program belongs to one employer account and is governed by the fee
+      lines in the contract fee schedule.
     columns:
       - name: program_id
+        description: Identifier of the employer benefit program.
         data_tests: [unique, not_null]
       - name: account_id
+        description: Employer account that holds the program.
         data_tests:
           - not_null
           - relationships:
               arguments: {to: ref('stg_salesforce__accounts'), field: account_id}
+              config: {severity: warn}
+      - name: program_name
+        description: Name of the program.
+      - name: service_line
+        description: Clinical service line the program covers, such as orthopedics and spine.
+      - name: tpa_name
+        description: Name of the third-party administrator (TPA) for the program.
+      - name: go_live_date
+        description: Date the program went live.
+      - name: term_end_date
+        description: Date the program's term ends.

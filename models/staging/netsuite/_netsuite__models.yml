@@ -2,21 +2,36 @@ version: 2
 
 models:
   - name: stg_netsuite__billing_adjustments
-    description: NetSuite finance adjustments, 1:1 with source. Duplicates retained so tests can see them.
+    description: >
+      Credit memos, performance guarantee credits, savings guarantee true-ups and fees posted by Finance in
+      NetSuite. Each row is one posted adjustment for one employer program and billing month. Adjustments
+      apply at the program and month level and are added after discounted revenue.
     columns:
       - name: memo_id
+        description: Identifier of the posted adjustment.
         data_tests:
           - not_null
           - unique:
               config: {severity: warn}  # DQ-15: CM-10491 posted twice
       - name: program_id
+        description: Employer program the adjustment applies to.
         data_tests:
           - not_null
           - relationships:
               arguments: {to: ref('stg_salesforce__programs'), field: program_id}
-              config: {severity: warn}  # DQ-17: PRG-299 does not exist
+              config: {severity: warn} 
       - name: billing_month
-        description: First day of the billing month. Parsed from YYYY-MM, YYYY-M or MM/YYYY.
-        data_tests: [not_null]  # error: an unparsed month would silently drop an adjustment (DQ-16)
-      - name: adjustment_usd
+        description: Month the adjustment applies to, stored as the first day of the month.
         data_tests: [not_null]
+      - name: billing_month_raw
+        description: billing_month exactly as it appears in the NetSuite extract.
+      - name: adjustment_usd
+        description: >
+          Adjustment amount in US dollars, added to discounted revenue for the program and billing month.
+        data_tests: [not_null]
+      - name: reason
+        description: >
+          Kind of adjustment, such as a credit memo, performance guarantee credit, savings guarantee true-up
+          or fee.
+      - name: posted_date
+        description: Date Finance posted the adjustment.
