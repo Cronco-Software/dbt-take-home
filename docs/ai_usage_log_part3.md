@@ -40,3 +40,9 @@ Part 3 runs on branch `part3-llm-pipeline`, so its entries live here rather than
    - **Validated:** every answer scored by hand against `evals/expected/answers.yaml`; every number compared to the expected SQL output.
    - **Caught:** the subagent harness ran from Eric's main checkout, so the gitignored `CLAUDE.local.md` dev notes leaked into the answering agents (two answers cited "project notes" / "background notes"). It changed no outcome, but the runs weren't fully blind. A clean `claude -p` run from inside the worktree reproduced T2 correctly. Auto mode blocked running the full set that way; that needs Eric's approval.
    - **Accepted / rejected:** pending Eric's review
+
+5. **M6: clean eval run 03** (2026-12-19, Claude Code / Claude Opus 5.5 orchestrating; Claude Sonnet 5.5 answering via headless `claude -p`)
+   - **Asked:** Eric approved running the full set in clean headless sessions from inside the worktree.
+   - **Produced:** `evals/scripts/run_eval.py` and `evals/results/run_03.md` plus raw answers in `run_03/`. Tuning 5/5, held-out 10/10 (H10 borderline), 0 confident wrong numbers.
+   - **Validated:** scored every answer by hand against `evals/expected/answers.yaml`. Re-queried the mart to confirm H5's new claim (18 case-rate + 1 on FEE-403). Grep'd all answers for dev-note leakage; none found.
+   - **Accepted / rejected:** pending Eric's review
