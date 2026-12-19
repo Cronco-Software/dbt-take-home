@@ -46,3 +46,7 @@ e.g. Q2 is start of month in April and runs up to the end of month in June.  My 
 
 ## Revenue at risk is defined as projected shortfall at current pacing for the fee schedule term
 Without any other guidance in the instructions, this seems the most relevant and the calculation is readable.  This does however mean that early-term projections are going to be noisy and unreliable, so that should be taken into consideration when using this value for decision making.  It also assumes a uniform distribution of when in the term we would expect episodes to be completed, which might not match up with reality.
+
+## The utilization risk score definition
+This is in reference to the "2b. Utilization risk" report.  The risk score chosen gets the scale from the total revenue at risk and is normalized by the remaining term length.  In effect, it is a measure of dollar value at risk compared to how much time we have to do something so it contains elements of both impact and urgency.  It's reported at the log scale mostly to get it down to a single-digit value that will look good on a dashboard.  The notification cutoff was set at 3 somewhat arbitrarily, and that number would certainly take the input of the client success folks to help understand what their capacity looks like and if/how then want to intervene.
+

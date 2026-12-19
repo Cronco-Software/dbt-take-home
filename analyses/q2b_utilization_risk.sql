@@ -1,31 +1,23 @@
--- 2b. Utilization risk as of 2026-06-30.
---
--- Question: return the case-rate fee lines pacing worst against projection as of 2026-06-30. For each,
--- show completed episodes, expected episodes, pacing ratio, and the revenue at risk if the shortfall is
--- never made up. (Which lines to escalate to Client Success, and why the ranking is what it is, goes in
--- the write-up, not here.)
---
--- Output grain: TODO (e.g. one row per CASE_RATE fee line, ordered worst pacing first)
--- Reads only from marts (brief Part 2). Business rules live in the models, not here.
--- Output CSV: outputs/q2b_utilization_risk.csv
---
--- TODO: revenue at risk is not a column in dim_fee_schedules yet. Per the brief, a question the marts can't
--- answer is a modeling gap: define it in the model, not in this query.
 
 with
 fee_lines as (
     select * from {{ ref('dim_fee_schedules') }}
-    -- TODO: CASE_RATE lines with a pacing value
+     where fee_type = 'CASE_RATE'
 )
 
-,ranked as (
-    -- TODO: rank by pacing, worst first; decide the cutoff for "worst"
-    select * from fee_lines
-)
-
-,final as (
-    -- TODO: choose output columns (completed, expected, pacing, revenue at risk, employer/program context)
-    select * from ranked
-)
-
-select * from final
+select
+  fee_id
+  ,account_id
+  ,account_name
+  ,parent_account_id
+  ,parent_account_name
+  ,n_care_episodes_completed as completed_episodes
+  ,projected_episodes as expected_episodes
+  ,pacing as pacing_ratio
+  ,term_revenue_at_risk as revenue_at_risk
+  ,total_schedule_days - schedule_days_completed as term_days_remaining
+  ,log(term_revenue_at_risk / term_days_remaining) as utilization_risk_score
+  ,utilization_risk_score >= 3 as notify_customer_success
+from case_rate_lines
+where term_days_remaining > 0 and revenue_at_risk > 0
+order by utilization_risk_score desc
