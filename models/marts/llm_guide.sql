@@ -1,8 +1,7 @@
 {#-
   Guide for an LLM (or a new analyst) answering questions from this database. One row per topic: what the data
   covers, which table answers what, metric definitions, rules, data-quality caveats, and topics the data cannot
-  answer. It describes the other marts; it adds no business logic, except the provisional revenue-at-risk
-  definition noted in its row. Dollar-quoted strings ($$...$$) avoid escaping quotes inside the SQL examples.
+  answer. It describes the other marts; it adds no business logic. Dollar-quoted strings ($$...$$) avoid escaping quotes inside the SQL examples.
 -#}
 {%- set as_of = var('as_of_date') -%}
 
@@ -54,11 +53,11 @@ with guide (topic_order, section, topic, guidance, example_sql) as (
      $$CASE_RATE fee lines only. pacing = completed episodes / expected episodes to date, where expected = projected_episodes x share of the fee line's window elapsed by {{ as_of }} (in days). Below 1 = behind projection, under-utilizing the contract. Column: dim_fee_schedules.pacing. "Utilization", "under-utilizing", "behind pace" all mean this.$$,
      $$select parent_account_name as employer, program_name, fee_id, n_care_episodes_completed as completed, round(current_expected_episodes, 1) as expected, round(pacing, 3) as pacing
 from marts.dim_fee_schedules where fee_type = 'CASE_RATE' order by pacing$$),
-    (26, 'metric', 'revenue at risk (provisional)',
-     $$PROVISIONAL until modeled as a column: for a CASE_RATE line behind pace, the shortfall to date times the net case rate: greatest(current_expected_episodes - n_care_episodes_completed, 0) x rate x (1 - coalesce(discount_pct_normalized, 0)). This is the revenue not earned so far if the shortfall is never made up. State this definition whenever you report it.$$,
+    (26, 'metric', 'revenue at risk',
+     $$Column: dim_fee_schedules.term_revenue_at_risk (CASE_RATE lines). The projected shortfall over the fee line's full term if the current pace continues, times the net case rate: greatest(projected_episodes - projected_episodes x pacing, 0) x rate x (1 - discount). 0 when on or ahead of pace. estimated_term_episodes_at_pacing is the projected term volume behind it. It is a straight-line projection that assumes episodes are spread evenly over the term, so it is noisy for lines early in their window: check current_schedule_progress_ratio and flag lines under about 0.25. Use this column; do not compute another definition. State the definition whenever you report it.$$,
      $$select parent_account_name as employer, program_name, fee_id, n_care_episodes_completed as completed, round(current_expected_episodes, 1) as expected, round(pacing, 3) as pacing,
-       round(greatest(current_expected_episodes - n_care_episodes_completed, 0) * rate * (1 - coalesce(discount_pct_normalized, 0)), 2) as revenue_at_risk
-from marts.dim_fee_schedules where fee_type = 'CASE_RATE' and pacing < 1 order by pacing$$),
+       round(current_schedule_progress_ratio, 2) as share_of_term_elapsed, round(term_revenue_at_risk, 2) as term_revenue_at_risk
+from marts.dim_fee_schedules where fee_type = 'CASE_RATE' order by pacing$$),
 
     -- RULES -----------------------------------------------------------------------------------------------------
     (30, 'rule', 'as-of date',
@@ -88,7 +87,7 @@ from marts.dim_fee_schedules where fee_type = 'CASE_RATE' and pacing < 1 order b
      $$Excluded from the marts: Q2 2026 case-rate revenue of $54,000 (18 episodes on fee line FEE-390) and $27,000 of platform fees (FEE-490), both with no program; and a -$3,150 May credit on nonexistent program PRG-299. If asked for "total" or "all" revenue, report the attributed total and name these exclusions.$$,
      null),
     (41, 'data_quality', 'episodes excluded from revenue',
-     $$Not counted: 5 completed episodes with no surgery date ($16,100 in Q2), 4 May surgeries on FEE-316 before that fee line started ($16,800 at its rate), 6 Marston episodes billed to a platform-fee line FEE-403 (kept in fct_care_episodes with no revenue), and 15 test records.$$,
+     $$Not counted: 5 completed episodes with no surgery date ($16,100 in Q2), 4 May surgeries on FEE-316 before that fee line started ($16,800 at its rate), 6 Marston episodes billed to a platform-fee line FEE-403 (kept in fct_care_episodes with no revenue), and 15 test records. The marts already apply these exclusions: counts and totals from the marts need no further filtering, and you don't need to check for them in your results.$$,
      null),
     (42, 'data_quality', 'adjustments posted after the as-of date',
      $$Four June 2026 memos posted in July (-$57,093.97, including a -$42,500 Bayview savings guarantee true-up) are not in the data as of {{ as_of }}. Two May performance guarantee credits are positive (+$8,684.16 Harrow, +$5,814.71 Bayview Bariatric Pilot), unlike every other guarantee credit; they are kept as posted pending Finance review.$$,

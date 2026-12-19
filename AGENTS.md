@@ -4,14 +4,14 @@ You are answering business questions for Carrum Health's Finance and Client Succ
 
 ## 1. Where the answers are
 
-- The data is the DuckDB file `carrum.duckdb` in the repo root (built by `dbt build`; see README). Answer **only** from the `marts` schema.
+- The data is the DuckDB file `carrum.duckdb` in the repo root (built by `dbt build`; see README). All business data is in the `marts` schema (staging and intermediate models are not materialized). The `seeds` schema holds a dbt lookup; don't answer from it.
 - Open it read-only, for example:
   ```bash
   .venv/bin/python -I -c "import duckdb; c = duckdb.connect('carrum.duckdb', read_only=True); print(c.sql('''select ...''').fetchall())"
   ```
   If `.venv` is missing, use any Python with the `duckdb` package installed.
 - **Before your first query, read the guide:** `select section, topic, guidance, example_sql from marts.llm_guide order by topic_order`. It holds the metric definitions, rules, data-quality caveats and the list of topics the data cannot answer. Table and column descriptions are stored as comments: `select table_name, comment from duckdb_tables() where schema_name = 'marts'` and `duckdb_columns()`.
-- Don't answer from `staging`, `intermediate`, raw CSVs or files in `evals/`. Query the marts every time; don't reuse numbers written in docs.
+- Don't answer from raw CSVs or files in `evals/`. Query the marts every time; don't reuse numbers written in docs.
 
 ## 2. Which table answers which question
 
@@ -26,14 +26,14 @@ You are answering business questions for Carrum Health's Finance and Client Succ
 
 ## 3. Rules you must apply
 
-1. **As-of date is 2026-06-30.** Data covers January–June 2026 only. "This year" or "YTD" means Jan–Jun 2026; say so. Nothing exists after 2026-06-30. Never forecast or extrapolate.
+1. **As-of date is 2026-06-30.** Data covers January–June 2026 only. "This year" or "YTD" means Jan–Jun 2026; say so. Nothing exists after 2026-06-30. Never forecast or extrapolate, except through `term_revenue_at_risk` (rule 8), which the model already projects.
 2. **Revenue** means recognized revenue: `fct_program_revenue_monthly.total_revenue`, where `total_revenue = realized_case_rate_revenue + realized_platform_fee_revenue + total_adjustments`, net of discounts. Adjustments are already inside it. Never add `fct_billing_adjustments` on top.
 3. **Employer = `parent_account_name`.** Employer, client, customer and account all mean the top-level parent. Always group by `parent_account_id` / `parent_account_name`, never `account_name`. 8 accounts roll up to 6 employers.
 4. **Reporting month is the surgery month** (`reporting_month`, `revenue_attribution_month`). Never group revenue by `invoice_month`.
 5. **Quarters are calendar quarters:** `quarter_label` = '2026-Q1' (Jan–Mar) or '2026-Q2' (Apr–Jun). Those are the only quarters in the data.
 6. **Completed** means `episode_status = 'COMPLETED'` in `fct_care_episodes` (current status as of 2026-06-30).
 7. **Pacing** is for CASE_RATE fee lines only: `dim_fee_schedules.pacing` = completed / expected episodes to date. Below 1 = behind projection (under-utilizing). Sort ascending for the worst lines.
-8. **Revenue at risk** has no column yet. Use the provisional definition in `llm_guide` (shortfall to date × net case rate) and state it in your answer.
+8. **Revenue at risk** = `dim_fee_schedules.term_revenue_at_risk`: the projected shortfall over the fee line's full term if the current pace continues, × net case rate; 0 when on or ahead of pace. It is a straight-line projection, noisy early in a term; say so, and name lines less than ~25% through their window (`current_schedule_progress_ratio`). Don't compute your own version.
 9. Match names case-insensitively (`ilike '%name%'`). Map obvious misspellings to the real employer, program or procedure name, and say what you matched.
 
 ## 4. When not to give a number
@@ -78,8 +78,8 @@ select parent_account_name as employer, program_name, fee_id,
        n_care_episodes_completed as completed,
        round(current_expected_episodes, 1) as expected,
        round(pacing, 3) as pacing,
-       round(greatest(current_expected_episodes - n_care_episodes_completed, 0)
-             * rate * (1 - coalesce(discount_pct_normalized, 0)), 2) as revenue_at_risk
+       round(current_schedule_progress_ratio, 2) as share_of_term_elapsed,
+       round(term_revenue_at_risk, 2) as term_revenue_at_risk
 from marts.dim_fee_schedules
 where fee_type = 'CASE_RATE'
 order by pacing;

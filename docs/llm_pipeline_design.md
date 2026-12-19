@@ -10,7 +10,7 @@
 | Column and table semantics | `models/marts/_marts__models.yml`, persisted into DuckDB comments (`persist_docs`) | Anything that can query the database, including tools that never see the repo | Grain, meaning, units and caveats of every mart table and column |
 | Metric definitions and canonical queries | `marts.llm_guide`, a dbt model | Same as above | One row per metric, rule, table, unanswerable topic and data-quality caveat, with example SQL for the common questions |
 
-Business rules stay in the models (brief, Part 1). These layers describe the models; they don't add logic. The single exception is provisional: **revenue at risk** (2b) has no mart column yet, so `llm_guide` defines it until Part 2 models it.
+Business rules stay in the models (brief, Part 1). These layers describe the models; they don't add logic. Revenue at risk (2b) is a mart column, `dim_fee_schedules.term_revenue_at_risk`, so the guide only explains it.
 
 ## Why this shape
 - **Plain tables and comments, not a semantic-layer server.** The reviewer's LLM gets a generic instruction and file access. Anything it can find by `SELECT` or `cat` works; anything that needs a running service doesn't. dbt's MetricFlow semantic layer would add infrastructure the brief tells us to avoid.

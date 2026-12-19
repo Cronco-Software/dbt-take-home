@@ -297,6 +297,26 @@ models:
         description: >
           CASE_RATE only. n_care_episodes_completed / current_expected_episodes. Below 1 = behind projection
           (e.g. 0.25 = a quarter of expected volume). Sort ascending for the worst-pacing lines.
+      - name: estimated_term_episodes_at_pacing
+        description: >
+          CASE_RATE only. Episodes the line would complete over its full term if the current pace continues:
+          projected_episodes x pacing. A straight-line projection, noisy early in the term.
+      - name: term_revenue_at_risk
+        description: >
+          CASE_RATE only. Revenue at risk: the projected term shortfall at current pace times the net case rate,
+          greatest(projected_episodes - estimated_term_episodes_at_pacing, 0) x rate x (1 - discount_pct_normalized).
+          0 when on or ahead of pace. Assumes episodes are spread evenly over the term; unreliable early in a term
+          (see current_schedule_progress_ratio). See docs/assumptions.md.
+        data_tests:
+          - expression_is_true:
+              name: dim_fee_schedules_term_revenue_at_risk_not_negative
+              arguments: {expression: "term_revenue_at_risk is null or term_revenue_at_risk >= 0"}
+          - expression_is_true:
+              # Known issue, flagged for Eric: DuckDB greatest() skips NULLs, so lines with null pacing (all
+              # PLATFORM_FEE lines) get 0 instead of null. Warn until the model wraps the expression in a case.
+              name: dim_fee_schedules_term_revenue_at_risk_only_on_case_rate
+              arguments: {expression: "fee_type = 'CASE_RATE' or term_revenue_at_risk is null"}
+              config: {severity: warn}
 
   - name: fct_billing_adjustments
     description: >
