@@ -407,3 +407,28 @@ models:
       - name: parent_account_name
         description: Name of the top-level employer. Use this as the employer name.
         data_tests: [not_null]
+
+  - name: llm_guide
+    description: >
+      START HERE. Guide for answering questions from this database: what it covers, which table answers what,
+      metric definitions, rules (as-of date, employer roll-up, reporting month), data-quality caveats with their
+      dollar impact, and topics the data cannot answer. GRAIN: one row per topic. Read it in topic_order before
+      answering. Example SQL is tested to run.
+    columns:
+      - name: topic_order
+        description: Reading order. Unique.
+        data_tests: [unique, not_null]
+      - name: section
+        description: "One of: start_here, table, metric, rule, data_quality, unanswerable."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: ['start_here', 'table', 'metric', 'rule', 'data_quality', 'unanswerable']}
+      - name: topic
+        description: Name of the table, metric, rule, caveat or unanswerable topic.
+        data_tests: [not_null]
+      - name: guidance
+        description: The definition, rule or caveat, in plain language.
+        data_tests: [not_null]
+      - name: example_sql
+        description: A tested query against the marts that demonstrates the topic, where one helps. Null otherwise.

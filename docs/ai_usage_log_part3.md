@@ -18,3 +18,18 @@ Part 3 runs on branch `part3-llm-pipeline`, so its entries live here rather than
      - `evals/scripts/check_mart_docs.py`.
    - **Validated:** `dbt build` PASS=171 WARN=18 ERROR=0; `dbt docs generate` succeeds; check_mart_docs finds every table and column commented in carrum.duckdb. Mutation check: adding $1 to adjustments gives 20 failures; one extra platform-fee month gives 5.
    - **Accepted / rejected:** pending Eric's review
+
+3. **M2–M4: metadata design, llm_guide, eval set, AGENTS.md** (2026-12-19, Claude Code / Claude Opus 5.5)
+   - **Asked:** design the LLM-facing metadata, build an eval set informed by Carrum's blog, and write AGENTS.md for Sonnet 5.5.
+   - **Produced:**
+     - `docs/llm_pipeline_design.md`.
+     - `marts.llm_guide` model (32 rows: tables, metrics, rules, data-quality caveats, unanswerable topics; 5 tested example queries).
+     - `evals/questions.yaml` (15 questions) and `evals/expected/answers.yaml`; `evals/README.md`.
+     - `AGENTS.md` (86 lines) and a `CLAUDE.md` pointer.
+     - `check_guide_sql.py` and `check_consistency.py`.
+   - **Validated:**
+     - Blog research by a web-fetch subagent read 7 carrumhealth.com pages (the first attempt used a wrong domain and got 404s).
+     - DB-only check: a Sonnet subagent given only a copy of carrum.duckdb found every mart's grain, the revenue and pacing definitions, and the unanswerable topics, citing the guide rows and comments.
+     - All guide SQL runs; the consistency check passes; every expected number recomputed from the marts.
+   - **Caught:** my first AGENTS.md draft quoted the held-out questions' own wording as examples (H5, H6, H9, H10). That would have inflated the held-out score; replaced with generic wording before any run. The DQ-derived facts in the guide and YAML (e.g. Harrow's April) predate the questions and stay.
+   - **Accepted / rejected:** pending Eric's review

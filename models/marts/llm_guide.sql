@@ -1,0 +1,112 @@
+{#-
+  Guide for an LLM (or a new analyst) answering questions from this database. One row per topic: what the data
+  covers, which table answers what, metric definitions, rules, data-quality caveats, and topics the data cannot
+  answer. It describes the other marts; it adds no business logic, except the provisional revenue-at-risk
+  definition noted in its row. Dollar-quoted strings ($$...$$) avoid escaping quotes inside the SQL examples.
+-#}
+{%- set as_of = var('as_of_date') -%}
+
+with guide (topic_order, section, topic, guidance, example_sql) as (
+    values
+
+    -- START HERE ------------------------------------------------------------------------------------------------
+    (1, 'start_here', 'what this database is',
+     $$Carrum Health revenue and utilization data, as of {{ as_of }}. Carrum earns revenue from self-insured employers two ways: a case rate for each completed care episode, and a monthly platform fee per employer program. Data covers January to June 2026 only. Answer from the marts schema only. Read the section 'rule' rows before answering anything. Always state the as-of date, show the SQL you ran, and say which tables you used.$$,
+     $$select section, topic, guidance from marts.llm_guide order by topic_order$$),
+
+    -- TABLES ----------------------------------------------------------------------------------------------------
+    (10, 'table', 'marts.fct_program_revenue_monthly',
+     $$Revenue questions. Grain: one row per program per reporting month (Jan-Jun 2026). total_revenue = realized_case_rate_revenue + realized_platform_fee_revenue + total_adjustments. Group by parent_account_name for one line per employer.$$,
+     null),
+    (11, 'table', 'marts.fct_care_episodes',
+     $$Episode counts and episode detail. Grain: one row per episode, with its current status as of {{ as_of }}. Filter episode_status = 'COMPLETED' for completed episodes. Do not sum revenue from here for totals; use fct_program_revenue_monthly.$$,
+     null),
+    (12, 'table', 'marts.dim_fee_schedules',
+     $$Contract fee lines and utilization pacing. Grain: one row per fee line. Pacing applies to CASE_RATE lines only.$$,
+     null),
+    (13, 'table', 'marts.fct_billing_adjustments',
+     $$Finance adjustments (credits, guarantee true-ups, corrections). Grain: one row per memo. Already included in fct_program_revenue_monthly.total_adjustments; never add them to total_revenue again.$$,
+     null),
+    (14, 'table', 'marts.dim_programs',
+     $$Employer benefit programs live by {{ as_of }}, with service line, TPA, go-live and term-end dates. Grain: one row per program.$$,
+     null),
+    (15, 'table', 'marts.dim_accounts',
+     $$Employer accounts and the top-level employer each rolls up to. Grain: one row per account. 8 accounts roll up to 6 employers.$$,
+     $$select parent_account_name as employer, string_agg(account_name, '; ') as accounts from marts.dim_accounts group by 1 order by 1$$),
+
+    -- METRICS ---------------------------------------------------------------------------------------------------
+    (20, 'metric', 'recognized revenue',
+     $$Case-rate revenue + platform fee revenue + adjustments, net of discounts, by the month the surgery occurred. Column: fct_program_revenue_monthly.total_revenue. "Revenue", "recognized revenue", "net revenue" and "booked revenue" all mean this unless the user names a component.$$,
+     $$select quarter_label, sum(total_revenue) as recognized_revenue from marts.fct_program_revenue_monthly group by 1 order by 1$$),
+    (21, 'metric', 'case-rate revenue',
+     $$Revenue from completed episodes: each episode earns its fee line's rate less discount. Column: realized_case_rate_revenue (monthly) or fct_care_episodes.effective_case_rate_fee (per episode).$$,
+     null),
+    (22, 'metric', 'platform fee revenue',
+     $$Fixed monthly fee per program, less discount, for each month the fee line is effective and the program is live. Not a function of episodes. Column: realized_platform_fee_revenue.$$,
+     null),
+    (23, 'metric', 'adjustments',
+     $$Finance credits and true-ups at program and billing-month level, added after discounts. Usually negative. Column: total_adjustments (monthly) or fct_billing_adjustments.adjustment_usd (per memo).$$,
+     null),
+    (24, 'metric', 'completed episodes',
+     $$Episodes whose current status is COMPLETED as of {{ as_of }}. Count from fct_care_episodes where episode_status = 'COMPLETED', or n_case_rate_care_episodes in the revenue mart (case-rate lines only).$$,
+     null),
+    (25, 'metric', 'pacing (utilization against contract)',
+     $$CASE_RATE fee lines only. pacing = completed episodes / expected episodes to date, where expected = projected_episodes x share of the fee line's window elapsed by {{ as_of }} (in days). Below 1 = behind projection, under-utilizing the contract. Column: dim_fee_schedules.pacing. "Utilization", "under-utilizing", "behind pace" all mean this.$$,
+     $$select parent_account_name as employer, program_name, fee_id, n_care_episodes_completed as completed, round(current_expected_episodes, 1) as expected, round(pacing, 3) as pacing
+from marts.dim_fee_schedules where fee_type = 'CASE_RATE' order by pacing$$),
+    (26, 'metric', 'revenue at risk (provisional)',
+     $$PROVISIONAL until modeled as a column: for a CASE_RATE line behind pace, the shortfall to date times the net case rate: greatest(current_expected_episodes - n_care_episodes_completed, 0) x rate x (1 - coalesce(discount_pct_normalized, 0)). This is the revenue not earned so far if the shortfall is never made up. State this definition whenever you report it.$$,
+     $$select parent_account_name as employer, program_name, fee_id, n_care_episodes_completed as completed, round(current_expected_episodes, 1) as expected, round(pacing, 3) as pacing,
+       round(greatest(current_expected_episodes - n_care_episodes_completed, 0) * rate * (1 - coalesce(discount_pct_normalized, 0)), 2) as revenue_at_risk
+from marts.dim_fee_schedules where fee_type = 'CASE_RATE' and pacing < 1 order by pacing$$),
+
+    -- RULES -----------------------------------------------------------------------------------------------------
+    (30, 'rule', 'as-of date',
+     $$Everything is as of {{ as_of }}. Nothing after that date exists in this data: no July or later revenue, no forecasts. If asked about later periods or "this year" in full, answer for what exists (Jan-Jun 2026) and say so.$$,
+     null),
+    (31, 'rule', 'employer = parent account',
+     $$One employer is one parent_account_id. Several programs and child accounts (unions, subsidiaries) roll up to one employer. Always group by parent_account_id / parent_account_name when the question says employer, client, customer or account.$$,
+     null),
+    (32, 'rule', 'reporting month = surgery month',
+     $$Revenue belongs to the month the surgery occurred (reporting_month / revenue_attribution_month), never invoice_month.$$,
+     null),
+    (33, 'rule', 'quarters',
+     $$Quarters follow the calendar year: Q1 = Jan-Mar, Q2 = Apr-Jun 2026. Use quarter_label, e.g. '2026-Q2'.$$,
+     null),
+    (34, 'rule', 'current status',
+     $$An episode's status is its most recent record on or before {{ as_of }}. An episode completed and later cancelled counts as cancelled and earns nothing.$$,
+     null),
+    (35, 'rule', 'answer format',
+     $$Lead with the number(s). Then: the definition used, the as-of date, the SQL, and any caveat from section 'data_quality' that moves the answer. Round dollars to the cent and say "USD". If a question is ambiguous or contradictory, say which reading you answered, or ask; never blend two readings into one number.$$,
+     null),
+
+    -- DATA QUALITY CAVEATS (mention when they bear on the question) ---------------------------------------------
+    (40, 'data_quality', 'revenue excluded because it cannot be attributed to an employer',
+     $$Excluded from the marts: Q2 2026 case-rate revenue of $54,000 (18 episodes on fee line FEE-390) and $27,000 of platform fees (FEE-490), both with no program; and a -$3,150 May credit on nonexistent program PRG-299. If asked for "total" or "all" revenue, report the attributed total and name these exclusions.$$,
+     null),
+    (41, 'data_quality', 'episodes excluded from revenue',
+     $$Not counted: 5 completed episodes with no surgery date ($16,100 in Q2), 4 May surgeries on FEE-316 before that fee line started ($16,800 at its rate), 6 Marston episodes billed to a platform-fee line FEE-403 (kept in fct_care_episodes with no revenue), and 15 test records.$$,
+     null),
+    (42, 'data_quality', 'adjustments posted after the as-of date',
+     $$Four June 2026 memos posted in July (-$57,093.97, including a -$42,500 Bayview savings guarantee true-up) are not in the data as of {{ as_of }}. Two May performance guarantee credits are positive (+$8,684.16 Harrow, +$5,814.71 Bayview Bariatric Pilot), unlike every other guarantee credit; they are kept as posted pending Finance review.$$,
+     null),
+
+    -- UNANSWERABLE (say so plainly; do not estimate) ------------------------------------------------------------
+    (50, 'unanswerable', 'savings, cost, ROI, claims',
+     $$No claims, cost, savings, savings-guarantee targets or ROI data. Savings guarantee true-ups exist only as credit amounts in fct_billing_adjustments, not as achieved-savings figures.$$,
+     null),
+    (51, 'unanswerable', 'clinical outcomes and quality',
+     $$No readmissions, complications, outcomes, quality scores or appropriateness data. Provider ids only; no provider names or Center of Excellence quality metrics.$$,
+     null),
+    (52, 'unanswerable', 'members, eligibility, satisfaction',
+     $$No eligible-member counts (so no penetration or engagement rate), demographics, member satisfaction, NPS, app usage or member cost share. member_id is a synthetic token.$$,
+     null),
+    (53, 'unanswerable', 'renewals, retention, pipeline, sales',
+     $$No renewal status, retention, contract value, sales pipeline, implementation timelines or prospect data. Only program go-live and term-end dates.$$,
+     null),
+    (54, 'unanswerable', 'future periods and forecasts',
+     $$No data after {{ as_of }}. Do not forecast or extrapolate revenue or episodes. Pacing describes the past against the contract; it is not a forecast.$$,
+     null)
+)
+
+select * from guide
