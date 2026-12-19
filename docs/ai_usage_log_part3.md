@@ -46,3 +46,11 @@ Part 3 runs on branch `part3-llm-pipeline`, so its entries live here rather than
    - **Produced:** `evals/scripts/run_eval.py` and `evals/results/run_03.md` plus raw answers in `run_03/`. Tuning 5/5, held-out 10/10 (H10 borderline), 0 confident wrong numbers.
    - **Validated:** scored every answer by hand against `evals/expected/answers.yaml`. Re-queried the mart to confirm H5's new claim (18 case-rate + 1 on FEE-403). Grep'd all answers for dev-note leakage; none found.
    - **Accepted / rejected:** pending Eric's review
+
+6. **Rebase onto term_revenue_at_risk; eval run 04** (2026-12-19, Claude Code / Claude Opus 5.5; Claude Sonnet 5.5 answering)
+   - **Asked:** after Eric added `term_revenue_at_risk` and made staging/intermediate ephemeral, rebase and re-evaluate. Before that, review Eric's revenue-at-risk definition and his change.
+   - **Produced:**
+     - Review findings: the first draft computed forecast revenue, not the shortfall (Eric fixed it). `greatest()` skips NULLs, so platform-fee lines get 0 (still open). The first materialization change produced views, not ephemeral models (Eric fixed it). All three were verified with a scratch build.
+     - After the rebase: AGENTS.md, guide and YAML updated to Eric's column; two new tests; H1 answer key updated; `evals/results/run_04.md`.
+   - **Validated:** rebuilt from scratch (PASS=170 WARN=19 ERROR=0; only marts and seeds in the file). Ran all three check scripts. Scored all 15 answers against the marts: tuning 5/5, held-out 10/10, 0 wrong numbers.
+   - **Accepted / rejected:** pending Eric's review
