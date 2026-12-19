@@ -33,3 +33,10 @@ Part 3 runs on branch `part3-llm-pipeline`, so its entries live here rather than
      - All guide SQL runs; the consistency check passes; every expected number recomputed from the marts.
    - **Caught:** my first AGENTS.md draft quoted the held-out questions' own wording as examples (H5, H6, H9, H10). That would have inflated the held-out score; replaced with generic wording before any run. The DQ-derived facts in the guide and YAML (e.g. Harrow's April) predate the questions and stay.
    - **Accepted / rejected:** pending Eric's review
+
+4. **M5–M6: eval runs 01 and 02** (2026-12-19, Claude Code / Claude Opus 5.5 orchestrating; Claude Sonnet 5.5 answering)
+   - **Asked:** run the eval set against the pipeline, score it, iterate until the acceptance criteria or 20 iterations.
+   - **Produced:** `evals/results/run_01.md` (tuning 5/5) and `run_02.md` (held-out 10/10, one borderline; 0 confident wrong numbers). One project change, from tuning: a go-live rule row in `llm_guide`.
+   - **Validated:** every answer scored by hand against `evals/expected/answers.yaml`; every number compared to the expected SQL output.
+   - **Caught:** the subagent harness ran from Eric's main checkout, so the gitignored `CLAUDE.local.md` dev notes leaked into the answering agents (two answers cited "project notes" / "background notes"). It changed no outcome, but the runs weren't fully blind. A clean `claude -p` run from inside the worktree reproduced T2 correctly. Auto mode blocked running the full set that way; that needs Eric's approval.
+   - **Accepted / rejected:** pending Eric's review
