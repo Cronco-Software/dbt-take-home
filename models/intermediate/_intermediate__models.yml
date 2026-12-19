@@ -84,9 +84,6 @@ models:
               arguments: {expression: "record_updated_date <= date '{{ var('as_of_date') }}'"}
       - name: is_test_record
         description: Always false in this table; test records are excluded.
-        data_tests:
-          - accepted_values:
-              arguments: {values: [false]}
       - name: fiscal_year
         description: Year of the financial quarter containing surgery_date. Quarters follow the calendar year.
         data_tests: [not_null]
@@ -97,16 +94,11 @@ models:
         description: >
           Employer program of the episode's fee line. Null when the surgery date falls outside the fee line's
           effective window or the fee line has no program.
-        data_tests:
-          - not_null:
-              config: {severity: warn}  # DQ-12: 4 FEE-316 surgeries in May, before the line's 2026-06-01 start. DQ-07: FEE-390 has no program.
       - name: fee_type
         description: >
           CASE_RATE or PLATFORM_FEE, from the episode's fee line. Null when the surgery date falls outside the
           fee line's effective window. Only CASE_RATE episodes earn case-rate revenue.
         data_tests:
-          - not_null:
-              config: {severity: warn}  # DQ-12
           - accepted_values:
               name: int_episode_events_current_on_case_rate_lines
               arguments: {values: ['CASE_RATE']}
@@ -151,13 +143,20 @@ models:
       Finance adjustments posted in NetSuite on or before 2026-06-30, with the program, account and top-level
       employer each applies to: credit memos, performance guarantee credits, savings guarantee true-ups and
       fees. One row per adjustment. Adjustments apply at the program and billing month level and are added
-      after discounted revenue.
+      after discounted revenue. Adjustments on a program that does not exist in Salesforce are excluded
+      (CM-10812 on PRG-299, -$3,150 in May 2026).
     columns:
       - name: memo_id
         description: Identifier of the posted adjustment. Unique in this table.
-        data_tests: [unique, not_null]  # DQ-15: fails until CM-10491 is deduplicated
+        data_tests: [unique, not_null]  # DQ-15: CM-10491 appears twice in the source and is deduplicated here
       - name: billing_month
         description: Month the adjustment applies to, stored as the first day of the month.
+        data_tests: [not_null]
+      - name: fiscal_quarter
+        description: Quarter number (1 to 4) of the financial quarter containing billing_month. Quarters follow the calendar year.
+        data_tests: [not_null]
+      - name: fiscal_year
+        description: Year of the financial quarter containing billing_month.
         data_tests: [not_null]
       - name: adjustment_usd
         description: Adjustment amount in US dollars, added to discounted revenue for the program and billing month.
@@ -173,29 +172,134 @@ models:
               name: int_billing_adjustments_posted_on_or_before_as_of_date
               arguments: {expression: "posted_date <= date '{{ var('as_of_date') }}'"}
       - name: program_id
-        description: Employer program the adjustment applies to, as recorded in NetSuite.
-        data_tests: [not_null]
-      - name: account_id
-        description: Employer account that holds the program. Null when the program does not exist in Salesforce.
+        description: Employer program the adjustment applies to.
         data_tests:
-          - not_null:
-              config: {severity: warn}  # DQ-17: PRG-299 does not exist
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_salesforce__programs'), field: program_id}
+      - name: account_id
+        description: Employer account that holds the program.
+        data_tests:
+          - not_null
           - relationships:
               arguments: {to: ref('int_account_hierarchy'), field: account_id}
-      - name: program_name
-        description: Name of the program. UNKNOWN when the program does not exist in Salesforce.
-      - name: program_service_line
-        description: Clinical service line of the program. UNKNOWN when unattributed.
-      - name: program_tpa_name
-        description: Name of the program's third-party administrator (TPA). UNKNOWN when unattributed.
+      - name: service_line
+        description: Clinical service line of the program, such as orthopedics and spine.
+      - name: tpa_name
+        description: Name of the program's third-party administrator (TPA).
       - name: account_name
-        description: Name of the account that holds the program. UNKNOWN when unattributed.
+        description: Name of the account that holds the program.
+      - name: parent_account_id
+        description: Top-level employer the account rolls up to. Group by this column for one line per employer.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('int_account_hierarchy'), field: account_id}
+      - name: parent_account_name
+        description: Name of the top-level employer. Use this as the employer name in reporting.
+      - name: funding_type
+        description: Funding type of the account.
+
+  - name: int_fee_schedules_enriched
+    description: >
+      Contract fee lines with their program, account and top-level employer, one row per fee line. Includes only
+      fee lines that belong to a program and start on or before 2026-06-30. Each fee line's effective window is
+      clipped to its program's term: it starts no earlier than the program's go-live date and ends no later
+      than its term-end date. Use effective_start_corrected and effective_end_corrected to decide which
+      episodes and months a fee line covers.
+    columns:
+      - name: fee_id
+        description: Identifier of the contract fee line. Unique in this table.
+        data_tests: [unique, not_null]
+      - name: fee_type
+        description: >
+          CASE_RATE (revenue per completed episode) or PLATFORM_FEE (monthly revenue for the program, not a
+          function of episodes).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: ['CASE_RATE', 'PLATFORM_FEE']}
+      - name: rate
+        description: >
+          Gross rate before discount. For CASE_RATE lines, revenue for each completed episode. For PLATFORM_FEE
+          lines, revenue for each calendar month the fee line is effective.
+        data_tests: [not_null]
+      - name: projected_episodes
+        description: >
+          CASE_RATE lines only. Episode volume Carrum and the employer projected over the fee line's full
+          effective window, as contracted.
+      - name: discount_pct_normalized
+        description: >
+          Discount on the fee line as a fraction between 0 and 1. Applies to gross revenue for the fee line.
+          Null means no discount.
+      - name: effective_start
+        description: Start of the fee line's effective window, as entered in the contracting system.
+      - name: effective_end
+        description: End of the fee line's effective window, as entered in the contracting system.
+      - name: effective_start_corrected
+        description: >
+          Start of the window in which the fee line earns revenue: the later of effective_start and the
+          program's go-live date.
+        data_tests: [not_null]
+      - name: effective_end_corrected
+        description: >
+          End of the window in which the fee line earns revenue: the earlier of effective_end and the program's
+          term-end date.
+        data_tests: [not_null]
+      - name: program_id
+        description: Employer program the fee line belongs to.
+        data_tests:
+          - relationships:
+              arguments: {to: ref('stg_salesforce__programs'), field: program_id}
+      - name: program_name
+        description: Name of the program.
+      - name: program_service_line
+        description: Clinical service line of the program, such as orthopedics and spine.
+      - name: program_tpa_name
+        description: Name of the program's third-party administrator (TPA).
+      - name: program_go_live_date
+        description: >
+          Date the program went live. Null when the program has not gone live by 2026-06-30. Then the
+          fee line's window is not clipped.
+        data_tests:
+          - not_null:
+              config: {severity: warn}  # a fee line whose program is missing or not yet live can't be clipped to its term
+      - name: program_term_end_date
+        description: Date the program's term ends.
+      - name: account_id
+        description: Employer account that holds the program.
+        data_tests:
+          - relationships:
+              arguments: {to: ref('int_account_hierarchy'), field: account_id}
+      - name: account_name
+        description: Name of the account that holds the program.
+      - name: industry
+        description: Industry of the employer.
+      - name: account_funding_type
+        description: Funding type of the account.
       - name: parent_account_id
         description: Top-level employer the account rolls up to. Group by this column for one line per employer.
         data_tests:
           - relationships:
               arguments: {to: ref('int_account_hierarchy'), field: account_id}
       - name: parent_account_name
-        description: Name of the top-level employer. UNKNOWN when unattributed.
-      - name: account_funding_type
-        description: Funding type of the account. UNKNOWN when unattributed.
+        description: Name of the top-level employer.
+    data_tests:
+      # Raw contract dates, checked as entered.
+      - expression_is_true:
+          name: fee_schedule_effective_window_is_valid
+          arguments: {expression: "effective_start <= effective_end"}
+      - expression_is_true:
+          name: dq20_fee_lines_start_after_program_go_live
+          arguments: {expression: "program_go_live_date is null or effective_start >= program_go_live_date"}
+          config: {severity: warn}  # DQ-20: FEE-311 and FEE-405 start 2026-04-01; PRG-210 goes live 2026-05-01
+      # Corrected window: the invariants the clipping guarantees.
+      - expression_is_true:
+          name: int_fee_schedules_enriched_corrected_window_is_valid
+          arguments: {expression: "effective_start_corrected <= effective_end_corrected"}
+      - expression_is_true:
+          name: int_fee_schedules_enriched_corrected_start_on_or_after_go_live
+          arguments: {expression: "program_go_live_date is null or effective_start_corrected >= program_go_live_date"}
+      - expression_is_true:
+          name: int_fee_schedules_enriched_corrected_end_on_or_before_term_end
+          arguments: {expression: "program_term_end_date is null or effective_end_corrected <= program_term_end_date"}

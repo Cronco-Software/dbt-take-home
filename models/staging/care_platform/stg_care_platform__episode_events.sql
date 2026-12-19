@@ -19,6 +19,7 @@ select
     try_strptime(invoice_month, '%Y-%m')::date        as invoice_month,
     cast(record_updated_at as timestamp)              as record_updated_at,
     cast(record_updated_at as date)                   as record_updated_date,
+    -- DEMO ONLY: patterns observed in this extract. Production needs a system-set test flag or a test-entity registry.
     trim(member_id) like 'TEST-%'
         or trim(provider_id) = 'PRV-TEST'             as is_test_record
 from source

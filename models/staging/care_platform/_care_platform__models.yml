@@ -40,6 +40,19 @@ models:
         data_tests:
           - accepted_values:
               arguments: {values: ['REFERRED', 'SCHEDULED', 'COMPLETED', 'CANCELLED']}
+          # DQ-02: a COMPLETED episode later CANCELLED loses its case revenue under "latest record wins" (a brief rule),
+          # though the surgery presumably happened. Clawback or data error? Warn so it stays visible.
+          # Limited to records in the extract, so the count matches what the models see as of the as-of date.
+          - no_status_reversal:
+              name: episode_completed_then_cancelled
+              arguments:
+                partition_by: episode_id
+                order_by: record_updated_at
+                from_value: COMPLETED
+                to_value: CANCELLED
+              config:
+                severity: warn
+                where: "record_updated_date <= date '{{ var('as_of_date') }}'"
       - name: invoice_month
         description: >
           Month populated by an upstream billing job, stored as the first day of the month. It is not the
@@ -64,7 +77,17 @@ models:
       - expression_is_true:
           name: surgery_date_parses
           arguments: {expression: "surgery_date_raw is null or surgery_date is not null"}
-          config: {severity: warn}
+      # DEMO ONLY: is_test_record comes from the naming patterns seen in this extract (member_id 'TEST-%',
+      # provider_id 'PRV-TEST'). In production, test transactions need an explicit, system-set flag or a
+      # registry of test entities agreed with the platform team. Naming conventions drift and miss cases.
+      - expression_is_true:
+          name: dq09_no_test_records
+          arguments: {expression: "not is_test_record"}
+          config: {severity: warn}  # DQ-09: 15 TEST-* / PRV-TEST episodes on FEE-999
+      - expression_is_true:
+          name: dq11_records_not_after_extract_date
+          arguments: {expression: "record_updated_date <= date '{{ var('as_of_date') }}'"}
+          config: {severity: warn}  # DQ-11: records written after the extract date; excluded downstream
       - expression_is_true:
           name: completed_episode_has_surgery_date
           arguments: {expression: "episode_status <> 'COMPLETED' or surgery_date is not null"}

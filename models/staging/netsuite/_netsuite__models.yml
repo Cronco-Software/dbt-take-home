@@ -35,3 +35,24 @@ models:
           or fee.
       - name: posted_date
         description: Date Finance posted the adjustment.
+    data_tests:
+      # DEMO ONLY: matches the free-text reason 'performance guarantee credit', which holds for this extract.
+      # In production a free-text reason can't anchor a test. Either Finance picks the adjustment category
+      # from a controlled enum in NetSuite (the test then keys on the enum), or free text is classified
+      # with an established, monitored ML approach before any sign rule is applied.
+      - expression_is_true:
+          name: dq18_guarantee_credits_are_not_positive
+          arguments: {expression: "reason <> 'performance guarantee credit' or adjustment_usd < 0"}
+          config: {severity: warn}  # DQ-18: CM-10506, CM-10512
+      # DEMO ONLY: the $20,000 threshold was picked by eye from this extract (the next largest is about $9.5k).
+      # In production "outlier" must be defined against an established baseline and computed at runtime,
+      # for example a robust z-score or percentile band over each program's or reason's adjustment history,
+      # re-baselined as volume grows, not a hard-coded dollar figure.
+      - expression_is_true:
+          name: dq19_adjustment_amount_outliers
+          arguments: {expression: "abs(adjustment_usd) <= 20000"}
+          config: {severity: warn}  # DQ-19: CM-10777 (-$42,500)
+      - expression_is_true:
+          name: dq21_adjustments_posted_on_or_before_as_of_date
+          arguments: {expression: "posted_date <= date '{{ var('as_of_date') }}'"}
+          config: {severity: warn}  # DQ-21: June memos posted in July; excluded downstream

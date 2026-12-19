@@ -17,11 +17,12 @@ vars:
 
 models:
   carrum_revenue:
+#    +materialized: ephemeral #keeps staging/intermediate objects out of the duckdb file
     staging:
-      +materialized: table #makes it a bit easier to query against with duckdb
+      +materialized: table # . . but i will want them there for debugging
       +schema: staging
     intermediate:
-      +materialized: view
+      +materialized: table
       +schema: intermediate
     marts:
       +materialized: table

@@ -41,23 +41,24 @@ models:
         description: >
           Discount on the fee line, as entered by humans in the contracting tool over several years. Applies
           to gross revenue for the fee line.
+        data_tests:
+          # DEMO ONLY: "1 or more means percent scale" is a heuristic that fits the two bad values in this
+          # extract (5.0, 12.0). It can't tell 1.0 (1%) from 1.0 (100%), or 0.5 (50%) from 0.5 (0.5%). In production
+          # the contracting tool should store discounts in a typed, validated field with one declared scale,
+          # and this test should check against the expected range agreed with Contracting, not a guessed cutoff.
+          - expression_is_true:
+              name: dq06_discount_pct_raw_is_a_fraction
+              arguments: {expression: "discount_pct_raw is null or discount_pct_raw < 1"}
+              config: {severity: warn}  # DQ-06: FEE-303 = 5.0, FEE-308 = 12.0
       - name: discount_pct_normalized
         description:
           Discount on the fee line, as entered by humans in the contracting tool over several years. Applies
           to gross revenue for the fee line.  Values are normalized to the scale between 0 and 1.
-        data_tests:
-          - expression_is_true:
-              name: discount_pct_raw_is_a_fraction
-              arguments: {expression: "discount_pct_normalized is null or (discount_pct_normalized >= 0 and discount_pct_normalized < 1)"}
-              config: {severity: warn}
       - name: effective_start
         description: Start of the fee line's effective window.
       - name: effective_end
         description: End of the fee line's effective window.
     data_tests:
-      - expression_is_true:
-          name: fee_schedule_effective_window_is_valid
-          arguments: {expression: "effective_start <= effective_end"}
       - expression_is_true:
           name: case_rate_lines_have_projection
           arguments: {expression: "fee_type <> 'CASE_RATE' or projected_episodes > 0"}

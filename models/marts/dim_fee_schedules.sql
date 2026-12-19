@@ -1,9 +1,6 @@
 with 
 fee_schedules as (
-    select * from {{ ref('stg_contracting__fee_schedule') }}
-    where 
-        effective_start <= '{{var("as_of_date")}}'
-        and program_id is not null
+    select * except(effective_start, effective_end)  from {{ ref('int_fee_schedules_enriched') }}
 )
 
 ,care_episodes as (
@@ -18,15 +15,17 @@ fee_schedules as (
     from fee_schedules
     left join care_episodes on
         fee_schedules.fee_id = care_episodes.fee_id
-        and care_episodes.surgery_date between fee_schedules.effective_start and fee_schedules.effective_end
+        and care_episodes.surgery_date between fee_schedules.effective_start_corrected and fee_schedules.effective_end_corrected
+    where
+        fee_schedules.fee_type = 'CASE_RATE'
     group by 1
 )
 
 ,pacing as (
     select
         *
-        ,datediff('day', effective_start, effective_end) + 1 total_schedule_days
-        ,datediff('day', effective_start, '{{var("as_of_date")}}') + 1 schedule_days_completed
+        ,datediff('day', effective_start_corrected, effective_end_corrected) + 1 total_schedule_days
+        ,datediff('day', effective_start_corrected, '{{var("as_of_date")}}') + 1 schedule_days_completed
         ,case 
             when schedule_days_completed <= 0 or total_schedule_days <= 0  then 0
             when schedule_days_completed >= total_schedule_days then 1
@@ -37,7 +36,7 @@ fee_schedules as (
             else projected_episodes * current_schedule_progress_ratio
         end as current_expected_episodes
         ,case
-            when current_expected_episodes is null then null
+            when current_expected_episodes is null or current_expected_episodes <= 0 then null
             else n_care_episodes_completed / current_expected_episodes
         end as pacing
     from fee_schedules

@@ -8,15 +8,7 @@ episode_events as (
 )
 
 ,fee_schedule as (
-    select * from {{ ref('stg_contracting__fee_schedule') }}
-)
-
-,programs as (
-    select * from {{ ref('stg_salesforce__programs')}}
-)
-
-,accounts as (
-    select * from {{ ref('int_account_hierarchy') }}
+    select * from {{ ref('int_fee_schedules_enriched') }}
 )
 
 ,financial_quarters as (
@@ -41,20 +33,18 @@ episode_events as (
         ,fee_schedule.fee_type
         ,fee_schedule.rate as fee_schedule_rate
         ,fee_schedule.discount_pct_normalized as fee_schedule_discount_pct
-        ,programs.account_id
-        ,coalesce(programs.program_name, 'UNKNOWN') as program_name
-        ,coalesce(programs.service_line, 'UNKNOWN') as program_service_line
-        ,coalesce(programs.tpa_name, 'UNKNOWN') as program_tpa_name
-        ,coalesce(accounts.account_name, 'UNKNOWN') as account_name
-        ,accounts.parent_account_id
-        ,coalesce(accounts.parent_account_name, 'UNKNOWN') as parent_account_name
-        ,coalesce(accounts.funding_type, 'UNKNOWN') as account_funding_type
+        ,fee_schedule.account_id
+        ,fee_schedule.program_name
+        ,fee_schedule.program_service_line
+        ,fee_schedule.program_tpa_name
+        ,fee_schedule.account_name
+        ,fee_schedule.parent_account_id
+        ,fee_schedule.parent_account_name
+        ,fee_schedule.account_funding_type
     from current_events
     left join fee_schedule on
         current_events.fee_id = fee_schedule.fee_id
-        and current_events.surgery_date between fee_schedule.effective_start and fee_schedule.effective_end
-    left join programs using(program_id)
-    left join accounts using (account_id)
+        and current_events.surgery_date between fee_schedule.effective_start_corrected and fee_schedule.effective_end_corrected
     left join financial_quarters on
         current_events.surgery_date between financial_quarters.quarter_start_date and financial_quarters.quarter_end_date
 

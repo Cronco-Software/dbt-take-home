@@ -98,8 +98,92 @@ Running log for findings.md §4b (AI usage) and §4c (one catch). One entry per 
     - **Open:** `account_id_1` still in the revenue mart; FEE-390 tops the pacing ranking with 0 episodes; 2b's pacing ratio and revenue at risk are still missing.
     - **Accepted / rejected:** lgtm
 
-14. **Mart re-check #3** (2026-12-18, Claude Code / Claude Opus 5.5)
+13. **Mart re-check #3** (2026-12-18, Claude Code / Claude Opus 5.5)
     - **Asked:** re-check the marts after Eric's latest fixes.
     - **Validated:** build PASS=83, WARN=9, ERROR=0. `account_id_1` gone; FEE-390 out of pacing; pacing is now a ratio. Q2 total unchanged at $1,231,501.16.
     - **Open:** the revenue mart's final select dropped the component columns and `quarter_label`/`fiscal_year` that 2a needs; revenue at risk is still missing for 2b.
-    - **Accepted / rejected:** _pending Eric's review_
+    - **Accepted / rejected:** lgtm
+
+14. **Register audit and assumptions placeholders** (2026-12-19, Claude Code / Claude Opus 5.5)
+    - **Asked:** put the 2c register in order and in Eric's format and tone; validate each material impact; flag resolutions the models don't enforce; suggest detection tests; add DRAFT placeholders to assumptions.md for assumptions the models make implicitly.
+    - **Produced:** reordered register (DQ-01…21, with the IDs in the headings), a `dbt test` line per entry, review-note blockquotes (⚠ not enforced / suggested test), restored DQ-09, rewrote DQ-14's impact and resolution (both had been copied from DQ-06), and 13 DRAFT assumption placeholders.
+    - **Validated:** `dbt build` PASS=83 WARN=9 ERROR=0. Every figure recomputed by query against staging, intermediate and the marts. Corrections: DQ-01 $65,331 → $59,431 (20 of the 22 duplicate rows land on reportable Q2 episodes); DQ-13 $118,200.76 → $109,584.16 (April platform fee and the July-posted memo are no longer in the marts); DQ-11 92 → 93 rows; DQ-06 "×0.001" → "×0.01".
+    - **Model gaps found:** `int_billing_adjustments`'s posted-date filter contradicts DQ-21/DQ-19; three warn tests can never fire (`discount_pct_raw_is_a_fraction` tests the normalized column; `int_episode_events_current.program_id` not_null runs after the filter that removes nulls; `is_test_record` accepted_values); FEE-311's pacing window and its revenue window disagree.
+    - **Accepted / rejected:** lgtm
+
+15. **Dead tests removed, register tests created** (2026-12-19, Claude Code / Claude Opus 5.5)
+    - **Asked:** remove the tests that can never fire; make sure every test the register suggests exists.
+    - **Produced:**
+      - Removed: `discount_pct_raw_is_a_fraction` (it ran on the normalized column); `not_null` on `int_episode_events_current.program_id` and `fee_type` (the model filters `program_id is not null` before either test runs, and fee_type is null only when program_id is); `accepted_values [false]` on `int_episode_events_current.is_test_record`.
+      - Added warn tests: `dq06_discount_pct_raw_is_a_fraction`, `dq09_no_test_records`, `dq11_records_not_after_extract_date`, `dq18_guarantee_credits_are_not_positive`, `dq19_adjustment_amount_outliers`, `dq21_adjustments_posted_on_or_before_as_of_date` (YAML); `dq12_completed_surgery_within_fee_window`, `dq14_account_names_unique_case_insensitive`, `dq20_fee_lines_start_after_program_go_live` (singular).
+      - Added an error test: `completed_episodes_reconcile_to_marts`.
+      - Pointed each register entry's `dbt test` line at the real test.
+    - **Validated:** `dbt build` PASS=80 WARN=18 ERROR=0. Each `dq*` test warns exactly the count the register predicted (2, 15, 93, 4, 1, 2, 1, 2, 4). The reconciliation passes. A mutation check of its compiled SQL confirmed both branches fail when they should: dropping the DQ-12 bucket gives 4 failures, and adding $1 to one program-month gives 1.
+    - **Accepted / rejected:** needed rework: magic strings in tests that would fall down in production. They will be left for the demo, but we need to document that this is only acceptable during for a demo.
+
+16. **Demo-only comments on magic-value tests** (2026-12-19, Claude Code / Claude Opus 5.5)
+    - **Asked:** wherever an added test relies on a magic number or string, add a comment saying it is demo-only and how production would establish the expectation.
+    - **Produced:** YAML comments on `dq06` (the scale cutoff of 1), `dq09` (TEST naming patterns), `dq18` (free-text reason) and `dq19` (the $20k threshold), plus a one-line comment on the patterns in `stg_care_platform__episode_events`.
+    - **Validated:** `dbt build` PASS=80 WARN=18 ERROR=0, unchanged.
+    - **Accepted / rejected:** lgtm
+
+17. **Register cleanup** (2026-12-19, Claude Code / Claude Opus 5.5)
+    - **Asked:** clean up findings.md so it follows the rule that each code decision is backed by the register or by assumptions.md, not both.
+    - **Produced:** removed the DQ-10 and DQ-12 review notes; rewrote the DQ-10 resolution to describe what the code now does (`dim_fee_schedules` counts episodes only on CASE_RATE lines); changed the DQ-20 note to ask for the rule in the resolution rather than in assumptions.md.
+    - **Validated:** checked the DQ-10 wording against the rebuilt `dim_fee_schedules` (platform-fee lines show a null episode count).
+    - **Accepted / rejected:** lgtm
+
+18. **YAML and date tests for int_fee_schedules_enriched** (2026-12-19, Claude Code / Claude Opus 5.5)
+    - **Asked:** add the YAML entry for Eric's new `int_fee_schedules_enriched` and move the date tests we created onto it.
+    - **Produced:**
+      - Model and column descriptions; key, relationship and not_null tests.
+      - Moved `fee_schedule_effective_window_is_valid` from staging.
+      - Turned the singular `dq20` test into a generic warn test on the model.
+      - Added three error invariants on the corrected window: start on or after go-live, end on or before term end, start ≤ end.
+      - Repointed `dq12` and the reconciliation's DQ-12 bucket to the corrected window, so they match `int_episode_events_current`.
+      - Updated the DQ-20 entry in findings.md.
+    - **Validated:** `dbt build` PASS=96 WARN=17 ERROR=0. dq12 still warns 4 and dq20 warns 2. Q2 total unchanged at $1,231,501.16.
+    - **Found:** pacing in `dim_fee_schedules` still uses the raw window for its day counts (FEE-311 still 0.58). `int_billing_adjustments` now inner-joins programs, which drops PRG-299 (DQ-17 says it is reported as UNKNOWN) and makes its `not_null` warn on account_id unable to fire. Its YAML still describes `program_name`/`program_*` columns that the model no longer outputs.
+    - **Accepted / rejected:** lgtm
+
+19. **Follow-up on the pacing fix and the adjustment inner join** (2026-12-19, Claude Code / Claude Opus 5.5)
+    - **Asked:** Eric fixed pacing to use the corrected window and confirmed that the inner join in `int_billing_adjustments` is intentional.
+    - **Produced:**
+      - Rewrote the `int_billing_adjustments` YAML to match the model's output columns: added `fiscal_quarter`/`fiscal_year`; renamed to `service_line`, `tpa_name`, `funding_type`; dropped `program_name` and the UNKNOWN wording.
+      - Replaced the dead `not_null` warn on account_id with error-severity not_null and relationships tests, which guard the inner join.
+      - Updated DQ-17 (excluded from all marts) and DQ-20 (pacing now on the clipped window; removed the ⚠ note), and refreshed the banner's build counts.
+    - **Validated:** `dbt build` PASS=100 WARN=17 ERROR=0. FEE-311 pacing is 0.79 (23 / 29.1), down from fifth worst to eighth. Q2 total unchanged at $1,231,501.16.
+    - **Accepted / rejected:** lgtm
+
+20. **Posted-date decision applied to the register** (2026-12-19, Claude Code / Claude Opus 5.5)
+    - **Asked:** Eric decided to keep the posted-date filter in `int_billing_adjustments`, because the as-of date is the state of the universe and memos posted later haven't happened yet. Update the register to match.
+    - **Produced:**
+      - DQ-21: resolution changed to "excluded", impact reworded, Eric's production point about back-dated and corrected events added to the proposed fix.
+      - DQ-19: impact and resolution now say CM-10777 is excluded as of 6/30.
+      - Removed both ⚠ notes and the banner's ⚠ legend.
+    - **Validated:** figures unchanged from entry 14 (−$57,093.97; Q2 $1,231,501.16 vs $1,174,407.19). No model changes.
+    - **Accepted / rejected:** lgtm
+
+21. **Final data-integrity audit** (2026-12-19, Claude Code / Claude Opus 5.5, fresh-context subagent)
+    - **Asked:** an independent, read-only audit of the raw data, the register, the model logic, undocumented decisions and the tests, run in a subagent with no conversation context.
+    - **Produced:** a findings report.
+      - No model bugs that move 2a/2b; totals reconcile across layers (Q2 $1,231,501.16).
+      - Gaps: 7 COMPLETED → CANCELLED reversals (−$21,256 Q2) and invoice_month lag (+$12,972 if grouped by invoice month) are not in the register.
+      - Stale text: DQ-04 lists `surgery_date_parses` as warn, but it is now error. DQ-11, DQ-05 and DQ-07 lack 2b figures. DQ-10's accepted_values test warns 1 distinct value, not 6 episodes. DQ-18's "every other credit is negative" ignores CM-10443 (+$2,147.07 invoice correction).
+      - Integrity tests to add with the marts YAML; latent risks with $0 impact today.
+    - **Validated:** spot-checked by query: `surgery_date_parses` has no severity in the YAML, so it runs as error; 7 reversals, $21,256; DuckDB `1/0` returns `inf`. The subagent recomputed all other register figures and they match.
+    - **Accepted / rejected:** lgtm
+
+22. **Reversal test and register fixes from the audit** (2026-12-19, Claude Code / Claude Opus 5.5)
+    - **Asked:** add a generic test for COMPLETED → CANCELLED reversals without changing model code; apply audit items 3–6 to the register.
+    - **Produced:**
+      - Generic test `tests/generic/no_status_reversal.sql`, applied as `episode_completed_then_cancelled` on staging `episode_status` (warn, limited to records on or before the as-of date).
+      - Register fixes: DQ-04 severity → error; 2b figures added to DQ-05, DQ-07 and DQ-11; DQ-10's test count explained; DQ-18's wording limited to guarantee and goodwill credits, noting CM-10443.
+    - **Validated:** the new test warns 7, matching the audit's list. I recomputed every new 2b figure myself rather than taking the subagent's (FEE-316 0.535 → 0.713, rank 3 → 5; FEE-309 0.887 → 0.914 under the DQ-05 fallback; FEE-390 38 / 39.7). `dbt build` PASS=100 WARN=18 ERROR=0.
+    - **Accepted / rejected:** lgtm
+
+23. **DQ-02 draft** (2026-12-19, Claude Code / Claude Opus 5.5)
+    - **Asked:** draft DQ-02 for the COMPLETED → CANCELLED reversals found in the audit.
+    - **Produced:** a DQ-02 register entry in Eric's format, marked *(DRAFT)*; a DQ-02 reference in the YAML comment on `episode_completed_then_cancelled`. (The banner had already been removed.)
+    - **Validated:** by query: 14 reversal episodes in total, 7 on or before 6/30, all Q2 surgeries, $21,256 (3 × $2,992 + $3,000 + $3,100 + $3,300 + $2,880). All 7 cancel at the same time of day as the completion, 10–39 days later. Pacing with them counted: FEE-308 0.818 → 0.851, FEE-311 0.789 → 0.824. FEE-311 and FEE-302 swap 8th/9th; the worst seven are unchanged.
+    - **Accepted / rejected:** lgtm

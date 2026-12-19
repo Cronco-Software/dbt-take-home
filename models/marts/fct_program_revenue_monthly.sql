@@ -4,13 +4,12 @@ programs as (
    where go_live_date <=  '{{var("as_of_date")}}'
 )
 
-,accounts as (
-    select * from {{ ref('int_account_hierarchy')}}
+,fee_schedule as (
+    select * from {{ ref('dim_fee_schedules') }}
 )
 
-,fee_schedule as (
-    select * from {{ ref('stg_contracting__fee_schedule') }}
-    where effective_start <= '{{var("as_of_date")}}'
+,accounts as (
+    select * from {{ ref('int_account_hierarchy')}}
 )
 
 ,care_episodes as (
@@ -55,7 +54,7 @@ programs as (
     inner join fee_schedule on
         programs.program_id = fee_schedule.program_id
         and fee_schedule.fee_type = 'CASE_RATE'
-        and program_term_months.month_start between fee_schedule.effective_start and fee_schedule.effective_end
+        and program_term_months.month_start between fee_schedule.effective_start_corrected and fee_schedule.effective_end_corrected
     inner join care_episodes on
         care_episodes.fee_id = fee_schedule.fee_id
         and care_episodes.revenue_attribution_month = program_term_months.month_start
@@ -73,7 +72,7 @@ programs as (
     inner join fee_schedule on
         programs.program_id = fee_schedule.program_id
         and fee_schedule.fee_type = 'PLATFORM_FEE'
-        and program_term_months.month_start between fee_schedule.effective_start and fee_schedule.effective_end
+        and program_term_months.month_start between fee_schedule.effective_start_corrected and fee_schedule.effective_end_corrected
     group by 1, 2
 )
 
