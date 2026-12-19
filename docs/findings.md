@@ -54,13 +54,13 @@
 
 ### Fee lines with no program
 
-*Detected with*: not_null on program_id. Found FEE-390 (case rate, $3,000) and FEE-490 (platform fee, $9,000/mo). Test: `not_null` on fee_schedule.program_id (warn).
+*Detected with*: Proactive not_null test on program_id. Found FEE-390 (case rate, $3,000) and FEE-490 (platform fee, $9,000/mo).
 
 *Material impact*: $54,000 Q2 case revenue and $27,000 platform fees can't be attributed to an employer
 
-*Resolution for demo*: Exclude from employer-grain analysis, show's up as program=UNKNOWN in other grains. Created a not_null test at the staging layer for fee_schedule for observability.
+*Resolution for demo*: Excluded from analysis.
 
-*Proposed real fix*: This is likely a source data issue that would need to be observed by our data systems, but would need to be corrected in the source systems.
+*Proposed real fix*: This is likely a source data issue that would need to be observed by our data systems, but that would ultimately need to be addressed at the source.  Case revenue and platform fees should be be shown in production analytics systems, perhaps with 'UNKNOWN' displayed for the program/employer and/or display on a separate reconciliation report.
 
 ### Orphaned child account
 

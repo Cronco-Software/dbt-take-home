@@ -15,16 +15,19 @@ with adjustments as (
     select * from {{ ref('financial_quarters')}}
 )
 
+
 select
     adjustments.memo_id
     ,adjustments.billing_month
+    ,financial_quarters.fiscal_quarter
+    ,financial_quarters.fiscal_year
     ,adjustments.adjustment_usd
     ,adjustments.reason
     ,adjustments.posted_date
     ,adjustments.program_id
     ,programs.account_id
     ,coalesce(programs.program_name, 'UNKNOWN') as program_name
-    ,coalesce(programs.service_line, 'UNKNOWN') as service_line
+    ,coalesce(programs.service_line, 'UNKNOWN') as program_service_line
     ,coalesce(programs.tpa_name, 'UNKNOWN') as program_tpa_name
     ,coalesce(accounts.account_name, 'UNKNOWN') as account_name
     ,accounts.parent_account_id
@@ -38,3 +41,4 @@ left join programs on
     adjustments.program_id = programs.program_id
 left join accounts on
     programs.account_id = accounts.account_id
+qualify row_number() over (partition by memo_id order by posted_date desc) = 1

@@ -1,0 +1,201 @@
+version: 2
+
+models:
+  - name: int_account_hierarchy
+    description: >
+      Employer accounts with the top-level employer each one rolls up to, one row per account. Subsidiaries,
+      unions and affiliated groups roll up to their parent account, so one employer is one parent account. The
+      hierarchy is one level deep. An account whose parent does not exist in Salesforce rolls up to itself.
+    columns:
+      - name: account_id
+        description: Identifier of the employer client account.
+        data_tests: [unique, not_null]
+      - name: account_name
+        description: Name of the account as entered in Salesforce.
+      - name: industry
+        description: Industry of the employer.
+      - name: funding_type
+        description: Funding type of the account.
+      - name: parent_account_id
+        description: >
+          Top-level employer account this account rolls up to. Equals account_id for top-level accounts and
+          for accounts whose recorded parent does not exist. Group by this column to report one line per
+          employer.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('int_account_hierarchy'), field: account_id}
+      - name: parent_account_name
+        description: Name of the top-level employer account. Use this as the employer name in reporting.
+        data_tests: [not_null]
+
+  - name: int_episode_events_current
+    description: >
+      Current state of each care episode as of 2026-06-30, the care platform extract date: one row per episode,
+      taken from the episode's most recent status record on or before that date. Test records and episodes with
+      no surgery date are excluded. Each episode carries its contract fee line, program, account and top-level
+      employer, and the financial quarter of its surgery date. Case-rate revenue is earned for each episode
+      whose current status is COMPLETED on a CASE_RATE fee line, at that line's rate less its discount,
+      reported in the month the surgery occurred.
+    columns:
+      - name: episode_id
+        description: Identifier of the care episode. Unique in this table.
+        data_tests: [unique, not_null]
+      - name: member_id
+        description: Synthetic token identifying the member receiving care.
+      - name: fee_id
+        description: Contract fee line the episode is billed under.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_contracting__fee_schedule'), field: fee_id}
+      - name: procedure_category
+        description: Category of procedure performed in the episode.
+      - name: provider_id
+        description: Identifier of the provider delivering the episode's care.
+      - name: surgery_date
+        description: Date the surgery actually occurred. Its month is the episode's reporting month.
+        data_tests: [not_null]
+      - name: surgery_date_raw
+        description: surgery_date exactly as it appears in the care platform extract.
+      - name: episode_status
+        description: >
+          Current status of the episode: the status on its most recent record on or before 2026-06-30.
+          Only COMPLETED episodes earn case-rate revenue.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: ['REFERRED', 'SCHEDULED', 'COMPLETED', 'CANCELLED']}
+      - name: invoice_month
+        description: >
+          Month populated by an upstream billing job, stored as the first day of the month. Not the reporting
+          month; the reporting month is the month of surgery_date.
+      - name: record_updated_at
+        description: Time the episode's current status record was written.
+        data_tests: [not_null]
+      - name: record_updated_date
+        description: >
+          Calendar date the episode's current status record was written. On or before 2026-06-30 in this
+          table; records written at any time on 2026-06-30 are included.
+        data_tests:
+          - not_null
+          - expression_is_true:
+              name: int_episode_events_current_on_or_before_as_of_date
+              arguments: {expression: "record_updated_date <= date '{{ var('as_of_date') }}'"}
+      - name: is_test_record
+        description: Always false in this table; test records are excluded.
+        data_tests:
+          - accepted_values:
+              arguments: {values: [false]}
+      - name: fiscal_year
+        description: Year of the financial quarter containing surgery_date. Quarters follow the calendar year.
+        data_tests: [not_null]
+      - name: quarter_label
+        description: Financial quarter containing surgery_date, in the form YYYY-QN. Q2 is April, May and June.
+        data_tests: [not_null]
+      - name: program_id
+        description: >
+          Employer program of the episode's fee line. Null when the surgery date falls outside the fee line's
+          effective window or the fee line has no program.
+        data_tests:
+          - not_null:
+              config: {severity: warn}  # DQ-12: 4 FEE-316 surgeries in May, before the line's 2026-06-01 start. DQ-07: FEE-390 has no program.
+      - name: fee_type
+        description: >
+          CASE_RATE or PLATFORM_FEE, from the episode's fee line. Null when the surgery date falls outside the
+          fee line's effective window. Only CASE_RATE episodes earn case-rate revenue.
+        data_tests:
+          - not_null:
+              config: {severity: warn}  # DQ-12
+          - accepted_values:
+              name: int_episode_events_current_on_case_rate_lines
+              arguments: {values: ['CASE_RATE']}
+              config: {severity: warn}  # DQ-10: 6 completed episodes on FEE-403, a PLATFORM_FEE line
+      - name: fee_schedule_rate
+        description: >
+          Gross case rate of the episode's fee line, before discount. Null when the surgery date falls outside
+          the fee line's effective window.
+      - name: fee_schedule_discount_pct
+        description: >
+          Discount on the episode's fee line, as a fraction between 0 and 1. Applies to gross revenue for the
+          fee line. Null means no discount.
+        data_tests:
+          - expression_is_true:
+              name: int_episode_events_current_discount_is_a_fraction
+              arguments: {expression: "fee_schedule_discount_pct is null or fee_schedule_discount_pct between 0 and 1"}
+      - name: account_id
+        description: Employer account that holds the program.
+        data_tests:
+          - relationships:
+              arguments: {to: ref('int_account_hierarchy'), field: account_id}
+      - name: program_name
+        description: Name of the program. UNKNOWN when the episode cannot be attributed to a program.
+      - name: program_service_line
+        description: Clinical service line of the program. UNKNOWN when the episode cannot be attributed to a program.
+      - name: program_tpa_name
+        description: Name of the program's third-party administrator (TPA). UNKNOWN when unattributed.
+      - name: account_name
+        description: Name of the account that holds the program. UNKNOWN when unattributed.
+      - name: parent_account_id
+        description: Top-level employer the account rolls up to. Group by this column for one line per employer.
+        data_tests:
+          - relationships:
+              arguments: {to: ref('int_account_hierarchy'), field: account_id}
+      - name: parent_account_name
+        description: Name of the top-level employer. UNKNOWN when unattributed.
+      - name: account_funding_type
+        description: Funding type of the account. UNKNOWN when unattributed.
+
+  - name: int_billing_adjustments
+    description: >
+      Finance adjustments posted in NetSuite on or before 2026-06-30, with the program, account and top-level
+      employer each applies to: credit memos, performance guarantee credits, savings guarantee true-ups and
+      fees. One row per adjustment. Adjustments apply at the program and billing month level and are added
+      after discounted revenue.
+    columns:
+      - name: memo_id
+        description: Identifier of the posted adjustment. Unique in this table.
+        data_tests: [unique, not_null]  # DQ-15: fails until CM-10491 is deduplicated
+      - name: billing_month
+        description: Month the adjustment applies to, stored as the first day of the month.
+        data_tests: [not_null]
+      - name: adjustment_usd
+        description: Adjustment amount in US dollars, added to discounted revenue for the program and billing month.
+        data_tests: [not_null]
+      - name: reason
+        description: >
+          Kind of adjustment, such as a credit memo, performance guarantee credit, savings guarantee true-up
+          or fee.
+      - name: posted_date
+        description: Date Finance posted the adjustment. On or before 2026-06-30 in this table.
+        data_tests:
+          - expression_is_true:
+              name: int_billing_adjustments_posted_on_or_before_as_of_date
+              arguments: {expression: "posted_date <= date '{{ var('as_of_date') }}'"}
+      - name: program_id
+        description: Employer program the adjustment applies to, as recorded in NetSuite.
+        data_tests: [not_null]
+      - name: account_id
+        description: Employer account that holds the program. Null when the program does not exist in Salesforce.
+        data_tests:
+          - not_null:
+              config: {severity: warn}  # DQ-17: PRG-299 does not exist
+          - relationships:
+              arguments: {to: ref('int_account_hierarchy'), field: account_id}
+      - name: program_name
+        description: Name of the program. UNKNOWN when the program does not exist in Salesforce.
+      - name: program_service_line
+        description: Clinical service line of the program. UNKNOWN when unattributed.
+      - name: program_tpa_name
+        description: Name of the program's third-party administrator (TPA). UNKNOWN when unattributed.
+      - name: account_name
+        description: Name of the account that holds the program. UNKNOWN when unattributed.
+      - name: parent_account_id
+        description: Top-level employer the account rolls up to. Group by this column for one line per employer.
+        data_tests:
+          - relationships:
+              arguments: {to: ref('int_account_hierarchy'), field: account_id}
+      - name: parent_account_name
+        description: Name of the top-level employer. UNKNOWN when unattributed.
+      - name: account_funding_type
+        description: Funding type of the account. UNKNOWN when unattributed.

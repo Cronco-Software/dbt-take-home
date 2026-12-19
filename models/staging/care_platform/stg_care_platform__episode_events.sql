@@ -18,6 +18,7 @@ select
     upper(trim(episode_status))                       as episode_status,
     try_strptime(invoice_month, '%Y-%m')::date        as invoice_month,
     cast(record_updated_at as timestamp)              as record_updated_at,
+    cast(record_updated_at as date)                   as record_updated_date,
     trim(member_id) like 'TEST-%'
         or trim(provider_id) = 'PRV-TEST'             as is_test_record
 from source

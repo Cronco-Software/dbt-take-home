@@ -2,7 +2,7 @@ with
 episode_events as (
     select * from {{ref('stg_care_platform__episode_events') }}
     where 
-        record_updated_at <= '{{var("as_of_date")}}'
+        record_updated_date <= '{{var("as_of_date")}}'
         and not is_test_record
         and surgery_date is not null
 )
@@ -35,7 +35,7 @@ episode_events as (
 ,events_enriched as (
     select
         current_events.*
-        ,financial_quarters.fiscal_quarter
+        ,financial_quarters.quarter_label
         ,financial_quarters.fiscal_year
         ,fee_schedule.program_id
         ,fee_schedule.fee_type
@@ -43,7 +43,7 @@ episode_events as (
         ,fee_schedule.discount_pct_normalized as fee_schedule_discount_pct
         ,programs.account_id
         ,coalesce(programs.program_name, 'UNKNOWN') as program_name
-        ,coalesce(programs.service_line, 'UNKNOWN') as service_line
+        ,coalesce(programs.service_line, 'UNKNOWN') as program_service_line
         ,coalesce(programs.tpa_name, 'UNKNOWN') as program_tpa_name
         ,coalesce(accounts.account_name, 'UNKNOWN') as account_name
         ,accounts.parent_account_id
@@ -61,3 +61,4 @@ episode_events as (
 )
 
 select * from events_enriched
+where program_id is not null
