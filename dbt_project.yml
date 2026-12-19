@@ -25,6 +25,10 @@ models:
     marts:
       +materialized: table
       +schema: marts
+      # Store descriptions as DuckDB table and column comments, so an LLM can read them from the database alone.
+      +persist_docs:
+        relation: true
+        columns: true
 
 seeds:
   carrum_revenue:
