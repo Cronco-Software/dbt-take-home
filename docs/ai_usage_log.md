@@ -187,3 +187,10 @@ Running log for findings.md §4b (AI usage) and §4c (one catch). One entry per 
     - **Produced:** a DQ-02 register entry in Eric's format, marked *(DRAFT)*; a DQ-02 reference in the YAML comment on `episode_completed_then_cancelled`. (The banner had already been removed.)
     - **Validated:** by query: 14 reversal episodes in total, 7 on or before 6/30, all Q2 surgeries, $21,256 (3 × $2,992 + $3,000 + $3,100 + $3,300 + $2,880). All 7 cancel at the same time of day as the completion, 10–39 days later. Pacing with them counted: FEE-308 0.818 → 0.851, FEE-311 0.789 → 0.824. FEE-311 and FEE-302 swap 8th/9th; the worst seven are unchanged.
     - **Accepted / rejected:** lgtm
+
+24. **Part 2 analysis scaffolds** (2026-12-19, Claude Code / Claude Opus 5.5)
+    - **Asked:** boilerplate dbt analyses for 2a and 2b.
+    - **Produced:** `analyses/q2a_revenue_by_employer_month.sql` and `analyses/q2b_utilization_risk.sql`. Each has a header with the brief's question, a TODO for the output grain, the target CSV path, a `ref()` to the source mart, and empty CTE stages. No answer logic: the SQL is Eric's to write.
+    - **Validated:** both compile with `dbt compile`.
+    - **Noted:** `dim_fee_schedules` has no revenue-at-risk column yet, which 2b needs (a TODO in the 2b header).
+    - **Accepted / rejected:** lgtm

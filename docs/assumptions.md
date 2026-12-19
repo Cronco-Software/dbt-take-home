@@ -44,3 +44,5 @@ We are treating those documents as defective and excluding them from calculation
 ## The financial calendar neatly lines up with the yearly calendar
 e.g. Q2 is start of month in April and runs up to the end of month in June.  My real-world experience dealing with financial calendars would argue against this approach . . . but this is what we are doing for the demo.
 
+## Revenue at risk is defined as projected shortfall at current pacing for the fee schedule term
+Without any other guidance in the instructions, this seem the most relevant and the calculation is readable.  This does however mean that early-term projections are going to be noisy and un-reliable, so that should be taken into consideration when using this value for decision making.  It also assumes a uniform distribution of when in the term we would expect episodes to be completed, which might not match up with reality.
