@@ -194,3 +194,9 @@ Running log for findings.md §4b (AI usage) and §4c (one catch). One entry per 
     - **Validated:** both compile with `dbt compile`.
     - **Noted:** `dim_fee_schedules` has no revenue-at-risk column yet, which 2b needs (a TODO in the 2b header).
     - **Accepted / rejected:** lgtm
+
+25. **DQ-03 draft: invoice_month lag** (2026-12-19, Claude Code / Claude Opus 5.5)
+    - **Asked:** draft the register entry for the invoice_month issue deferred from the final audit.
+    - **Produced:** DQ-03 in `docs/findings.md` (marked DRAFT) and a warn test, `dq03_invoice_month_within_one_month_of_surgery`, on `int_episode_events_current` (with a DEMO ONLY comment on the one-month tolerance).
+    - **Validated:** profiled from the marts. 16 of 638 completed episodes lag by exactly one month, all surgeries on the 27th–31st. Grouping Q2 by invoice month gives $994,957 against $981,985 by surgery month (+$12,972). The test passes with 0 rows; at zero-month tolerance the same expression would flag the 16.
+    - **Accepted / rejected:** pending Eric's review

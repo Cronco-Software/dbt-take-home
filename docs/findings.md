@@ -26,6 +26,18 @@
 
 *Proposed real fix*: Confirm with the care platform team and Finance whether a cancellation after completion is a real clawback or a data error. The identical timestamps point to a replay or date-shift bug in the platform. If clawbacks are real, Finance needs to decide whether the reversal lands in the surgery month (restating it) or the cancellation month.
 
+### DQ-03: invoice_month lags the surgery month for some month-end surgeries *(DRAFT)*
+
+*Detected with*: Flagged in the final pre-Part 3 audit, then profiled by comparing `invoice_month` to the month of `surgery_date` on completed episodes. 16 of 638 completed episodes (2.5%) carry an invoice_month one month after their surgery month. All 16 are surgeries on the 27th–31st. invoice_month is never earlier than the surgery month and never more than one month later. Not every month-end surgery lags, though (most surgeries on the 27th or later carry their own month), so the lag can't be derived from the date. invoice_month is null on all 67 cancelled and scheduled episodes, consistent with a job that only bills completions.
+
+*dbt test*: `dq03_invoice_month_within_one_month_of_surgery` (intermediate, warn, 0 rows). It fires if the billing job's lag ever exceeds one month or runs backwards.
+
+*Material impact*: Grouping by invoice_month instead of surgery month (the brief's reporting month) would report Q2 case revenue of $994,957 instead of $981,985, i.e. +$12,972 from 4 March surgeries invoiced in April. By month: April +$6,980, May +$392, June +$5,600. No June surgery is invoiced in July yet: all 6 completions on June 27–28 carry June, possibly because the July billing run hadn't happened by the 6/30 extract. So invoice-month figures for June may still move. No effect on 2b: pacing counts episodes by surgery_date.
+
+*Resolution for demo*: Revenue is attributed to the surgery month (`revenue_attribution_month`), as the brief requires. invoice_month is passed through to `fct_care_episodes` only for reconciliation with billing. Its column descriptions, AGENTS.md and `marts.llm_guide` all say never to group revenue by it.
+
+*Proposed real fix*: Confirm the billing job's cutoff rule with the billing team (it looks like a close cutoff a few days before month-end), and record it as an explicit field rather than leaving it implied by invoice_month. Give Finance a standing surgery-month-to-invoice-month reconciliation, since invoiced and recognized revenue will differ month to month by design.
+
 ### DQ-04: Mixed surgery_date formats
 
 *Detected with*: Discovered when enforcing data types in the staging layer and observing a parsing failure. 9 rows are in MM/DD/YYYY, the rest are ISO.

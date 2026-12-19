@@ -70,6 +70,16 @@ models:
         description: >
           Month populated by an upstream billing job, stored as the first day of the month. Not the reporting
           month; the reporting month is the month of surgery_date.
+        data_tests:
+          - expression_is_true:
+              # DQ-03. DEMO ONLY: the one-month tolerance is read off this extract. In production the allowed lag
+              # would come from the billing job's documented cutoff rule, not a hard-coded interval.
+              name: dq03_invoice_month_within_one_month_of_surgery
+              arguments:
+                expression: >
+                  invoice_month is null or invoice_month between date_trunc('month', surgery_date)
+                  and date_trunc('month', surgery_date) + interval 1 month
+              config: {severity: warn}
       - name: record_updated_at
         description: Time the episode's current status record was written.
         data_tests: [not_null]

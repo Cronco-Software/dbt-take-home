@@ -40,8 +40,12 @@ fee_schedules as (
             else n_care_episodes_completed / current_expected_episodes
         end as pacing
         ,projected_episodes * pacing as estimated_term_episodes_at_pacing
-        ,greatest(projected_episodes - estimated_term_episodes_at_pacing, 0)
-            * rate * (1 - coalesce(discount_pct_normalized, 0)) as term_revenue_at_risk
+        ,case 
+            when pacing is not null
+                then greatest(projected_episodes - estimated_term_episodes_at_pacing, 0)
+                    * rate * (1 - coalesce(discount_pct_normalized, 0))
+            else null
+        end as term_revenue_at_risk
                 
     from fee_schedules
     left join schedule_episodes using (fee_id)
