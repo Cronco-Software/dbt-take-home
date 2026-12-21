@@ -33,7 +33,7 @@ We could potentially have infinitely-deep layers of the parent/child account hie
 All observed data behaves this way, so it is a safe assumption for the demo.  If this isn't the case in production, we would likely need to think about prorating platform fees and other such edge cases.
 
 ## "Current status" and the purpose of the "as-of" date
-Also, we are living in a magical wonderland where timezones do not exist, leap year is abolished, and the entire world has agreed to use UTC for all things date and time related.  The as-of date represents the state of the universe as expressed in this demo.  i.e. events that occur after the as-of dat are ignored, as well as any dimensions that are not "effective" by the as-of date.  In reality, I would expect to use a data vault, dbt snapshot, or other representation of slowly-moving dimensions and support resolving as-of at query time for an arbitrary as-of date.
+Also, we are living in a magical wonderland where timezones do not exist, daylight savings time has been abolished, and the entire world has agreed to use UTC for all things date and time related.  The as-of date represents the state of the universe as expressed in this demo.  i.e. events that occur after the as-of dat are ignored, as well as any dimensions that are not "effective" by the as-of date.  In reality, I would expect to use a data vault, dbt snapshot, or other representation of slowly-moving dimensions and support resolving as-of at query time for an arbitrary as-of date.
 
 ## Episode event records with the same episode and timestamp are duplicates
 In production we may need to get more sophisticated with how we determine what the true "current" status of an episode is.  In this demo, we are selecting the event with the most recent timestamp within an episode id.
@@ -46,7 +46,3 @@ e.g. Q2 is start of month in April and runs up to the end of month in June.  My 
 
 ## Revenue at risk is defined as projected shortfall at current pacing for the fee schedule term
 Without any other guidance in the instructions, this seems the most relevant and the calculation is readable.  This does however mean that early-term projections are going to be noisy and unreliable, so that should be taken into consideration when using this value for decision making.  It also assumes a uniform distribution of when in the term we would expect episodes to be completed, which might not match up with reality.
-
-## The utilization risk score definition
-This is in reference to the "2b. Utilization risk" report.  The risk score chosen gets the scale from the total revenue at risk and is normalized by the remaining term length.  In effect, it is a measure of dollar value at risk compared to how much time we have to do something so it contains elements of both impact and urgency.  It's reported at the log scale mostly to get it down to a single-digit value that will look good on a dashboard.  The notification cutoff was set at 3 somewhat arbitrarily, and that number would certainly take the input of the client success folks to help understand what their capacity looks like and if/how then want to intervene.
-

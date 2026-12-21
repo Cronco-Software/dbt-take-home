@@ -17,7 +17,7 @@ Part 3 runs on branch `part3-llm-pipeline`, so its entries live here rather than
      - `persist_docs` on marts in `dbt_project.yml`.
      - `evals/scripts/check_mart_docs.py`.
    - **Validated:** `dbt build` PASS=171 WARN=18 ERROR=0; `dbt docs generate` succeeds; check_mart_docs finds every table and column commented in carrum.duckdb. Mutation check: adding $1 to adjustments gives 20 failures; one extra platform-fee month gives 5.
-   - **Accepted / rejected:** pending Eric's review
+   - **Accepted / rejected:** revisions handled via pr comments
 
 3. **M2–M4: metadata design, llm_guide, eval set, AGENTS.md** (2026-12-19, Claude Code / Claude Opus 5.5)
    - **Asked:** design the LLM-facing metadata, build an eval set informed by Carrum's blog, and write AGENTS.md for Sonnet 5.5.
@@ -32,20 +32,20 @@ Part 3 runs on branch `part3-llm-pipeline`, so its entries live here rather than
      - DB-only check: a Sonnet subagent given only a copy of carrum.duckdb found every mart's grain, the revenue and pacing definitions, and the unanswerable topics, citing the guide rows and comments.
      - All guide SQL runs; the consistency check passes; every expected number recomputed from the marts.
    - **Caught:** my first AGENTS.md draft quoted the held-out questions' own wording as examples (H5, H6, H9, H10). That would have inflated the held-out score; replaced with generic wording before any run. The DQ-derived facts in the guide and YAML (e.g. Harrow's April) predate the questions and stay.
-   - **Accepted / rejected:** pending Eric's review
+   - **Accepted / rejected:** revisions handled via pr comments
 
 4. **M5–M6: eval runs 01 and 02** (2026-12-19, Claude Code / Claude Opus 5.5 orchestrating; Claude Sonnet 5.5 answering)
    - **Asked:** run the eval set against the pipeline, score it, iterate until the acceptance criteria or 20 iterations.
    - **Produced:** `evals/results/run_01.md` (tuning 5/5) and `run_02.md` (held-out 10/10, one borderline; 0 confident wrong numbers). One project change, from tuning: a go-live rule row in `llm_guide`.
    - **Validated:** every answer scored by hand against `evals/expected/answers.yaml`; every number compared to the expected SQL output.
    - **Caught:** the subagent harness ran from Eric's main checkout, so the gitignored `CLAUDE.local.md` dev notes leaked into the answering agents (two answers cited "project notes" / "background notes"). It changed no outcome, but the runs weren't fully blind. A clean `claude -p` run from inside the worktree reproduced T2 correctly. Auto mode blocked running the full set that way; that needs Eric's approval.
-   - **Accepted / rejected:** pending Eric's review
+   - **Accepted / rejected:** revisions handled via pr comments
 
 5. **M6: clean eval run 03** (2026-12-19, Claude Code / Claude Opus 5.5 orchestrating; Claude Sonnet 5.5 answering via headless `claude -p`)
    - **Asked:** Eric approved running the full set in clean headless sessions from inside the worktree.
    - **Produced:** `evals/scripts/run_eval.py` and `evals/results/run_03.md` plus raw answers in `run_03/`. Tuning 5/5, held-out 10/10 (H10 borderline), 0 confident wrong numbers.
    - **Validated:** scored every answer by hand against `evals/expected/answers.yaml`. Re-queried the mart to confirm H5's new claim (18 case-rate + 1 on FEE-403). Grep'd all answers for dev-note leakage; none found.
-   - **Accepted / rejected:** pending Eric's review
+   - **Accepted / rejected:** revisions handled via pr comments
 
 6. **Rebase onto term_revenue_at_risk; eval run 04** (2026-12-19, Claude Code / Claude Opus 5.5; Claude Sonnet 5.5 answering)
    - **Asked:** after Eric added `term_revenue_at_risk` and made staging/intermediate ephemeral, rebase and re-evaluate. Before that, review Eric's revenue-at-risk definition and his change.
@@ -53,7 +53,7 @@ Part 3 runs on branch `part3-llm-pipeline`, so its entries live here rather than
      - Review findings: the first draft computed forecast revenue, not the shortfall (Eric fixed it). `greatest()` skips NULLs, so platform-fee lines get 0 (still open). The first materialization change produced views, not ephemeral models (Eric fixed it). All three were verified with a scratch build.
      - After the rebase: AGENTS.md, guide and YAML updated to Eric's column; two new tests; H1 answer key updated; `evals/results/run_04.md`.
    - **Validated:** rebuilt from scratch (PASS=170 WARN=19 ERROR=0; only marts and seeds in the file). Ran all three check scripts. Scored all 15 answers against the marts: tuning 5/5, held-out 10/10, 0 wrong numbers.
-   - **Accepted / rejected:** pending Eric's review
+   - **Accepted / rejected:** revisions handled via pr comments
 
 7. **PR #1 review: rebase, marts YAML, new eval questions** (2026-12-21, Claude Code / Claude Opus 5.5)
    - **Asked (PR review):** rebase onto main; update the marts YAML for the mart changes; add questions that exercise the new mart and the `dim_fee_schedules` changes.

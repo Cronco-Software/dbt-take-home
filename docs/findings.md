@@ -1,6 +1,89 @@
 # Findings
+Section marked with 💁‍♂️ were written entirely by me, with tooling no more sophisticated than spellcheck.  Sections marked with 🤖 were written in part or in whole with Claude Code. I did use 🤖 to scaffold this document and create the section headings.
 
-## 2c. Data quality register
+The assumptions.md doc is a running log of decisions made while working on the projects, and done completely by 💁‍♂️.
+
+## Analytics engineering strategy 💁‍♂️
+
+### First three things, in order
+
+Note:  I am interpreting the " . . .these five sources are all you have." to mean these five sources exist in a data platform of some kind where data governance, access control, backups, ect. are already taken care of and we get updates to source data at least daily.  Otherwise, yeah, let's do that first.  
+
+This isn't a waterfall list; we can, and should, work on all of these asynchronously assuming with have sufficient capacity on the team.  This is more of "what 3 things do I think would be most impactful".
+
+1. **Onboard more data sources**  We are going to go on a listening tour and get an idea of what data sources are available, who needs to make what decisions, how those decisions are being made today, and how leadership wants to change how those decisions are being made.  Data sources will be onboarded in order based on how much effort will go into it, the kinds of data products they enable, and the kind of decisions they inform.  This will allow folks to spend less time tracking down what they need to do their jobs, so they can have more time to focus on actually doing their jobs.
+
+2. **Data product servicing layer**  An elegant data warehouse is a nice thing to have, but we need to enable folks to use the data no matter where they are in their data literacy journey.  Data products are only valuable when their usage is effortless, so we need to figure out to get data into existing workflows.  We can also create new data access workflows where it makes sense, like dashboards, reports, Claude/Codex skills, or conversational data agents.  This unblocks the folks who need to use data, because if they have to go to far out of their way they are less likely to.
+
+3. **Data curing workflows**  Working on the demo I identified inconsistencies in the data that are likely attributed to problems at the data source.  In this event, we should absolutely be observing these issues within the analytics ecosystem, but we don't have the context or expertise necessary to cure the issues.  This should be as automated as possible, and make it as easy as possible on the folks who are responsible for correcting issues.  For example:  a new care episode event is marked as completed, but missing the surgery date (a thing we saw in the demo data).  This should:
+    - be observed by a data test
+    - the failing test should be analyzed by an agent to gather all appropriate context
+    - the agent should create an Jira ticket (or insert your ticketing system of choice here), and assign the issue to the appropriate subject matter expert for curing, or an explanation of why this isn't a data issue and our assumptions are incorrect.
+    - these test failures need to be visible to us, but shouldn't end up as red-alert style pipeline failures
+This ultimately unblocks us. Our data is more trustworthy and we spend less time on pipeline issues that we can't fix. 
+
+### One canonical metric
+
+**Revenue at Risk** RaR applies only to cate rate fee lines, and represents the projected shortfall over the fee line term if the current pacing is maintained through the term period.  This definition is likely owned by finance, but I could also see a universe where this is owned by sales (or whomever is coming up with the projected care episodes in the first place.)  My intuition is that this definition lives in its own macro, and that macro get's applied at the fee line level.  Rolling it up to the account or employer might be tricky because of how the discount gets applied, but I could see this macro being used in a pricing tool that helps folks set discounts or suggests projected care episodes for new fee lines based on historical data for that account.
+
+### Keeping the revenue number from changing silently
+
+There is probably quite a bit of dev-ops work to be done before onboarding new contributors.  My general philosophy is that my coworkers are well-intentioned professionals who care about the job as much as I do. At a minimum to ensure that changes to revenue calculations are intentional:
+- Set clear expectations on modeling standards, naming conventions, and testing.
+- CI check that will build the entire project, and gate merging on that check being green.  Bonus points if the CI job runs the model against production-shaped data.
+- Have a very small list of folks who can force-merge a PR with a failing check.
+- Important metrics get unit tests, and changing unit test should be something that only happens when definitions change OR we have a new edge case to account for
+- Monitor data drift with a tool like Great Expectations or Monte Carlo so we know if something does change and can react ASAP
+
+### What I would not build in Q1
+
+More than one dashboard.  We have a lot of work to do onboarding new data sources, learning the business, and maturing our engineering workflows.  By the end of Q1 we will have an executive-level dashboard that we can stand behind, with a backlog of new dashboards to create once we have more data sources onboard.
+
+## 4b. AI usage log
+
+For the agent work I used Claude Code with Opus5.5.  Fee free to check out the detail ai_usage_log.md and ai_usage_log_part3.md docs for a detail list of every action taken by Claude
+
+- Part 1 (some 🤖, mostly 💁‍♂️)
+    - I used Claude to scaffold the project, create the sources, and create the staging models.
+    - I used Claude to create some generic test and a macro helpers to avoid adding any additional dbt packages.
+    - I created the SQL for intermediate and mart models unassisted.  The only exception is the date spine in the revenue mart, because I would typically use dbt-utils for date spines and I would have to just copy/paste "monthly date spine in duckdb" from google anyways.
+    - I used Claude for code reviews of he models
+    - Model yml and tests were created with Claude
+- Part 2 (almost all 💁‍♂️)
+    - I used claude to scaffold the analyses and create a script to generate the CSV output
+    - The queries were written myself with no assistance from Claude
+- Part 3 (🤖, with 💁‍♂️ created plan)
+    - I created a plan with milestones and acceptance criteria for each stage
+    - The plan was executed by a background agent, notifying me when a PR was ready to approve
+    - You can see the ai_usage_log_part3.md for details
+
+## 4c. One catch
+
+Without specific instructions to do otherwise claude-generated model and column descriptions are generated for the wrong audience.  They are not inaccurate exactly, but will often include specific observations from the data used at dev-time.  This causes down-stream affects on data agents in production, since the semantic layers are "overfit" (for lack of a better term) on dev data and performs poorly encountering novel data.
+
+That and 🤖 loves to add noisy tests.
+
+
+## Part 3. LLM-ready pipeline
+
+The llm_pipeline_design.md doc is a 🤖 generated summary of the design.  The human tl;dr: version is:
+- an AGENTS.md file in root of the repo with specific instructions for data agents
+- the llm_guide mart model intended to approximate the semantic layer available data agent platforms
+- an evaluation question set with llm-as-judge scoring mechanism
+
+### What I changed and why
+
+The most impactful change I had to do manually was iterate on the instructions used to generate the model descriptions.  The AGENTS.md instructions and llm_guide semantic data were both iterated upon by the development agent using a maximum of 20 cycles.
+
+### How I checked that it works
+
+I added to the evaluation set, and also tested it manually via claude on sonet5.5 in a clean clone of the repo.
+
+### What I would need before Finance relied on an LLM for a number
+
+I would need more robust evaluation question set, with input from both finance and client success on what questions we should and should not be able to answer.
+
+## 2c. Data quality register (some 💁‍♂️ mostly 🤖)
 
 ### DQ-01: Exact duplicate rows in the episode status log
 
@@ -253,29 +336,3 @@
 *Resolution for demo*: Excluded. `int_billing_adjustments` keeps only memos posted on or before `as_of_date`. This matches the treatment of episode records in DQ-11: the as-of date is the state of the universe for the analysis, and as of 6/30 these memos haven't been posted yet.
 
 *Proposed real fix*: Aligned extract dates across source systems. A production system will also need explicit rules for back-dated and corrected events in point-in-time analysis. For example, does a memo posted in July for June restate June as of 6/30, or only as of its posting date?
-
-## Part 3. LLM-ready pipeline
-
-### What I changed and why
-
-### How I checked that it works
-
-### What I would need before Finance relied on an LLM for a number
-
-## 4a. Analytics engineering strategy
-
-### First three things, in order
-
-### One canonical metric
-
-### Keeping the revenue number from changing silently
-
-### What I would not build in Q1
-
-## 4b. AI usage log
-
-<!-- Summarize docs/ai_usage_log.md -->
-
-## 4c. One catch
-
-## What I would do with more time
