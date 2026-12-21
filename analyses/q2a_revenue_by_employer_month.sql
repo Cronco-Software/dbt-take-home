@@ -25,6 +25,7 @@ select
   ,reporting_month
   ,case_revenue
   ,platform_fees
+  ,adjustments
   ,monthly_total_revenue
   ,sum(monthly_total_revenue) over (
     partition by parent_account_id

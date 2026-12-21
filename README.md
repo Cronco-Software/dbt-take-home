@@ -13,11 +13,14 @@ source .venv/bin/activate
 pip install --require-hashes -r requirements.txt
 dbt build
 dbt docs generate
+python scripts/export_analyses.py   # Part 2 answers -> outputs/*.csv
 ```
 
 `profiles.yml` is in the repo root, and dbt picks it up from the working directory. The build writes `carrum.duckdb` in the repo root.
 
-<!-- TODO: Part 2 queries + CSV export command, LLM usage. -->
+The Part 2 answer queries are dbt analyses in `analyses/`. dbt compiles analyses but never runs them, so `scripts/export_analyses.py` compiles each one, runs it against `carrum.duckdb` (read-only), and writes `outputs/<analysis>.csv`. It exits non-zero if any query fails. Close other DuckDB sessions on `carrum.duckdb` first: dbt needs the file lock.
+
+<!-- TODO: LLM usage. -->
 
 ## Documents
 

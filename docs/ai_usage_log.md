@@ -199,4 +199,28 @@ Running log for findings.md §4b (AI usage) and §4c (one catch). One entry per 
     - **Asked:** draft the register entry for the invoice_month issue deferred from the final audit.
     - **Produced:** DQ-03 in `docs/findings.md` (marked DRAFT) and a warn test, `dq03_invoice_month_within_one_month_of_surgery`, on `int_episode_events_current` (with a DEMO ONLY comment on the one-month tolerance).
     - **Validated:** profiled from the marts. 16 of 638 completed episodes lag by exactly one month, all surgeries on the 27th–31st. Grouping Q2 by invoice month gives $994,957 against $981,985 by surgery month (+$12,972). The test passes with 0 rows; at zero-month tolerance the same expression would flag the 16.
-    - **Accepted / rejected:** pending Eric's review
+    - **Accepted / rejected:** lgtm
+
+26. **Review of the 2a/2b analyses against the brief** (2026-12-20, Claude Code / Claude Opus 5.5)
+    - **Asked:** review `q2a_revenue_by_employer_month.sql` and `q2b_utilization_risk.sql` against the 2a/2b requirements; check whether the brief really requires CSV outputs.
+    - **Produced:** a review with no file changes. CSV is required: Deliverables, "Your Part 2 outputs, as CSV files in the repo" (in both the .md and the .docx). 2a: the adjustments column is missing, and a running cumulative stands in for a quarter total. 2b: does not run (`case_rate_lines` is undefined); `expected_episodes` shows full-term `projected_episodes`, not the pro-rated figure; sort is `pacing desc`; the silence rules hide FEE-312 (an ended pilot at 0.30); RaR extrapolates over the whole term.
+    - **Validated:** ran both against a copy of `carrum.duckdb`, with refs swapped by hand for `marts.*` because a DuckDB CLI session held the lock. Q2 mart total is $1,231,501.16; adjustments reconcile to int_billing_adjustments (−$21,483.84, none dropped).
+    - **Accepted / rejected:** lgtm, nice catch
+
+27. **CSV export script for Part 2** (2026-12-20, Claude Code / Claude Opus 5.5)
+    - **Asked:** a script that exports the analyses to CSV in `outputs/`.
+    - **Produced:** `scripts/export_analyses.py`. It runs `dbt compile --select path:analyses`, so the SQL is never stale; runs each compiled query read-only against `carrum.duckdb`; writes `outputs/<name>.csv` through a temp file plus rename; reports every failure and exits 1. It takes optional analysis names as arguments. Also added the run command and a short explanation to the README.
+    - **Validated:** ran on a scratch copy of the project, because a DuckDB CLI session held the lock on the real file. q2a: 17 rows written, exit 0. Full run: q2a written, q2b reported FAIL (`case_rate_lines` undefined, a known bug in the analysis), exit 1. The lock failure now prints a one-line hint instead of a traceback.
+    - **Accepted / rejected:** lgtm
+
+28. **Debug: dim_fee_schedules binder error** (2026-12-21, Claude Code / Claude Opus 5.5)
+    - **Asked:** debug a `dbt run` error on `dim_fee_schedules`; Eric suspected DuckDB's message was wrong.
+    - **Produced:** a diagnosis, with no change to the model. `expected_episodes_to_date` is aliased twice in the `pacing` CTE. DuckDB resolves a lateral alias reference to the later definition, so the reference in the `pacing` CASE counts as "before it is defined." Minimal repro: `select 1 as a, a+1 as b, 5 as a` raises the same error.
+    - **Validated:** with the duplicate line removed, the compiled SQL runs. FEE-307: expected to date 19.84, `revenue_gap_to_date` $67,650, `term_revenue_at_risk` $136,422 (matches the figures from the entry-26 review).
+    - **Accepted / rejected:** lgtm :facepalm:
+
+29. **Final review of the Part 2 analyses** (2026-12-21, Claude Code / Claude Opus 5.5)
+    - **Asked:** one final review of the 2a and 2b analyses.
+    - **Produced:** a review, with no file changes. 2a is unchanged since entry 26: no adjustments column and no quarter total. 2b now runs and FEE-312 escalates, but `expected_episodes` is still full-term `projected_episodes`; it outputs two revenue-at-risk columns while the High RaR rule uses the extrapolated one; the sort is still `pacing desc`; it shows the child account rather than the employer (EMP-102 prints as lowercase "alder ridge logistics"); the floats are not rounded. Outside Part 2: `models/marts/` has no YAML (no descriptions, grain or tests), which the brief requires.
+    - **Validated:** `dbt build` passes; `scripts/export_analyses.py` wrote q2a with 17 rows and q2b with 11, exit 0. Read the CSVs directly.
+    - **Accepted / rejected:** _pending_

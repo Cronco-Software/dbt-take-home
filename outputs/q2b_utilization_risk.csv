@@ -1,0 +1,12 @@
+fee_id,as_of_date,program_name,effective_start_corrected,effective_end_corrected,parent_account_id,parent_account_name,episodes_completed_to_date,projected_episodes,pacing,term_revenue_at_risk,will_notify,decisions
+FEE-307,2026-06-30,Marston Cardiac,2026-01-01,2026-12-31,EMP-105,Marston Grocery Co.,5,40.00,0.2520718232044199,136422.0994475138,true,"[Pacing under 50%, High RaR]"
+FEE-304,2026-06-30,Bayview Joint & Spine,2026-01-01,2026-12-31,EMP-103,Bayview County Employees Trust,110,300.00,0.7394106813996316,234530.3867403315,true,[High RaR]
+FEE-305,2026-06-30,Bayview Union Cancer Care,2026-01-01,2026-12-31,EMP-103,Bayview County Employees Trust,19,60.00,0.6385819521178637,101377.76243093923,true,[High RaR]
+FEE-312,2026-06-30,Bayview Bariatric Pilot,2026-01-01,2026-06-30,EMP-103,Bayview County Employees Trust,9,30.00,0.3,54600.0,true,[Pacing under 50%]
+FEE-311,2026-06-30,Harrow MSK Surgery,2026-05-01,2027-03-31,EMP-108,Harrow Hospitality Group,23,160.00,0.7894467213114754,111172.13114754099,false,"[Pacing score is unreliable early in term, High RaR]"
+FEE-309,2026-06-30,Riverbend MSK Surgery,2026-01-01,2026-12-31,EMP-107,Riverbend Unified School District,66,150.00,0.8872928176795579,52408.839779005546,false,[]
+FEE-308,2026-06-30,Tillman Surgery Program,2026-01-01,2026-12-31,EMP-106,Tillman Aerospace,73,180.00,0.8178330263965622,98107.84530386749,false,[]
+FEE-302,2026-06-30,Alder Ridge MSK Surgery,2026-01-01,2026-12-31,EMP-101,Alder Ridge Logistics,36,90.00,0.8066298342541436,71353.59116022101,false,[]
+FEE-310,2026-06-30,Riverbend Bariatric,2026-01-01,2026-12-31,EMP-107,Riverbend Unified School District,18,50.00,0.7259668508287292,29595.580110497245,false,[]
+FEE-303,2026-06-30,Alder Ridge Bariatric,2026-01-01,2026-12-31,EMP-101,Alder Ridge Logistics,19,70.00,0.5473559589581689,84282.32044198895,false,[]
+FEE-316,2026-06-30,Riverbend MSK Surgery,2026-06-01,2026-12-31,EMP-107,Riverbend Unified School District,3,40.00,0.535,78119.99999999999,false,[Pacing score is unreliable early in term]
