@@ -47,8 +47,14 @@ fee_schedules as (
                     * rate * (1 - coalesce(discount_pct_normalized, 0))
             else null
         end as term_revenue_at_risk
-        ,greatest(expected_episodes_to_date  - episodes_completed_to_date, 0) 
-            * rate * (1 - coalesce(discount_pct_normalized, 0)) as revenue_gap_to_date
+        ,case
+            when pacing is not null
+                then greatest(expected_episodes_to_date  - episodes_completed_to_date, 0) 
+                    * rate * (1 - coalesce(discount_pct_normalized, 0))
+            else null
+        end as revenue_gap_to_date
+        
+        
                 
     from fee_schedules
     left join schedule_episodes using (fee_id)
