@@ -10,15 +10,15 @@ models:
     description: >
       Recognized revenue by employer program and calendar month. GRAIN: one row per program_id per
       reporting_month, for every month from the program's go-live month through the earlier of its term-end month
-      and the as-of month (data runs January to June 2026; as-of date 2026-06-30). This is the table for revenue
+      and the month of the as-of date. This is the table for revenue
       questions. total_revenue = realized_case_rate_revenue + realized_platform_fee_revenue + total_adjustments.
       Revenue is net of contract discounts and after Finance adjustments. The reporting month is the month the
       surgery occurred, not the invoice month. One employer = one parent_account_id; group by parent_account_id /
       parent_account_name to report one line per employer (several programs and child accounts roll up to one
-      employer). Not included, by design: revenue that cannot be attributed to an employer program (fee lines
-      FEE-390 and FEE-490 have no program, DQ-07; memo CM-10812 is on nonexistent program PRG-299, DQ-17), test
-      records (DQ-09), completed episodes with no surgery date (DQ-05), surgeries outside their fee line's window
-      (DQ-12), episodes billed on a platform-fee line (DQ-10), and adjustments posted after 2026-06-30 (DQ-21).
+      employer). Not included, by design: revenue that cannot be attributed to an employer program (fee lines with
+      no program, DQ-07; adjustments on a program that does not exist, DQ-17), test records (DQ-09), completed
+      episodes with no surgery date (DQ-05), surgeries outside their fee line's window (DQ-12), episodes billed on a
+      platform-fee line (DQ-10), and adjustments posted after the as-of date (DQ-21).
     data_tests:
       - unique_combination_of_columns:
           arguments: {combination_of_columns: [program_id, reporting_month]}
@@ -31,7 +31,7 @@ models:
           arguments: {expression: "reporting_month <= date '{{ var('as_of_date') }}'"}
     columns:
       - name: program_id
-        description: Employer benefit program (Salesforce program id, e.g. PRG-201).
+        description: Employer benefit program (Salesforce program id).
         data_tests:
           - not_null
           - relationships:
@@ -40,9 +40,9 @@ models:
         description: Salesforce account that holds the program. May be a child account; use parent_account_id for the employer.
         data_tests: [not_null]
       - name: program_name
-        description: Name of the program, e.g. "Alder Ridge MSK Surgery".
+        description: Name of the program.
       - name: program_service_line
-        description: Clinical service line of the program (Orthopedics & Spine, Bariatric, Oncology, Cardiac).
+        description: Clinical service line of the program.
       - name: program_tpa_name
         description: Third-party administrator (TPA) for the program.
       - name: reporting_month
@@ -52,7 +52,7 @@ models:
           adjustments, the billing month Finance assigned.
         data_tests: [not_null]
       - name: quarter_label
-        description: Financial quarter of reporting_month, as YYYY-QN (e.g. 2026-Q2 = April, May, June 2026). Quarters follow the calendar year.
+        description: Financial quarter of reporting_month, as YYYY-QN (Q2 = April, May, June). Quarters follow the calendar year.
         data_tests: [not_null]
       - name: fiscal_year
         description: Year of the financial quarter. Equal to the calendar year.
@@ -61,7 +61,7 @@ models:
         description: >
           Number of episodes whose current status is COMPLETED, billed on one of the program's CASE_RATE fee lines,
           with surgery in reporting_month. Current status = the episode's most recent status record on or before
-          2026-06-30; an episode completed and later cancelled counts as cancelled (DQ-02).
+          the as-of date; an episode completed and later cancelled counts as cancelled (DQ-02).
         data_tests: [not_null]
       - name: realized_case_rate_revenue
         description: >
@@ -74,7 +74,7 @@ models:
         description: >
           Platform fee revenue in USD: the monthly platform fee rate less its discount, recognized in full for each
           month the fee line is effective. Not a function of episodes. Recognized only from the program's go-live
-          month (DQ-20: Harrow's fee lines start in April but the program went live 2026-05-01, so April is not billed).
+          month, even when the fee line's contracted start is earlier (DQ-20).
         data_tests: [not_null]
       - name: total_platform_fee_discount
         description: Platform fee discount in USD (gross platform fee minus realized_platform_fee_revenue).
@@ -82,9 +82,9 @@ models:
       - name: total_adjustments
         description: >
           Sum of Finance adjustments in USD for the program and billing month (credit memos, performance guarantee
-          credits, savings guarantee true-ups, invoice corrections). Usually negative. Added after discounts. Only
-          adjustments posted on or before 2026-06-30 count (DQ-21: four June memos posted in July, totaling
-          -$57,093.97, are not included).
+          credits, savings guarantee true-ups, invoice corrections). Negative amounts reduce revenue. Added after
+          discounts. Only adjustments posted on or before the as-of date count, even if their billing month is
+          earlier (DQ-21).
         data_tests: [not_null]
       - name: total_discount
         description: total_case_rate_discount + total_platform_fee_discount, in USD.
@@ -99,11 +99,11 @@ models:
       - name: industry
         description: Industry of the account.
       - name: funding_type
-        description: Funding type of the account (Self-funded or Level-funded).
+        description: Funding type of the account.
       - name: parent_account_id
         description: >
           Top-level employer account. Group by this column for one line per employer. An account whose recorded
-          parent does not exist in Salesforce is its own employer (DQ-13: Harrow Hospitality Group).
+          parent does not exist in Salesforce is its own employer (DQ-13).
         data_tests: [not_null]
       - name: parent_account_name
         description: Name of the top-level employer. Use this as the employer name in reporting.
@@ -111,15 +111,14 @@ models:
 
   - name: fct_care_episodes
     description: >
-      Care episodes with their current status as of 2026-06-30. GRAIN: one row per episode_id. Current status is the
-      status on the episode's most recent record on or before 2026-06-30; later records in the extract are ignored
-      (DQ-11). Includes every status (SCHEDULED, COMPLETED, CANCELLED), so filter episode_status = 'COMPLETED' for
+      Care episodes with their current status as of the as-of date. GRAIN: one row per episode_id. Current status is
+      the status on the episode's most recent record on or before the as-of date; later records in the extract are
+      ignored (DQ-11). Includes every status, so filter episode_status = 'COMPLETED' for
       completed episodes. Only COMPLETED episodes on a CASE_RATE fee line earn revenue (effective_case_rate_fee).
-      Not included: test records (DQ-09), episodes with no surgery date (DQ-05: 5 completed, $16,100), episodes
-      whose surgery falls outside their fee line's effective window (DQ-12: 4 May surgeries on FEE-316), and
-      episodes on fee lines with no employer program (DQ-07: FEE-390). Episodes on a platform-fee line are included
-      with fee_type = 'PLATFORM_FEE' and no revenue (DQ-10: 6 Marston episodes on FEE-403). Surgery dates run
-      2026-01-01 to 2026-06-30. Use fct_program_revenue_monthly for revenue totals; use this table for episode
+      Not included: test records (DQ-09), episodes with no surgery date (DQ-05), episodes whose surgery falls outside
+      their fee line's effective window (DQ-12), and episodes on fee lines with no employer program (DQ-07).
+      Episodes on a platform-fee line are included with fee_type = 'PLATFORM_FEE' and no revenue (DQ-10). Use
+      fct_program_revenue_monthly for revenue totals; use this table for episode
       counts and episode-level detail. Contains no clinical outcomes, cost, savings or member-satisfaction data.
     data_tests:
       - expression_is_true:
@@ -139,7 +138,7 @@ models:
           - relationships:
               arguments: {to: ref('dim_fee_schedules'), field: fee_id}
       - name: procedure_category
-        description: Procedure performed, e.g. Total knee replacement, Sleeve gastrectomy, CABG, Breast cancer surgery.
+        description: Procedure performed in the episode.
       - name: provider_id
         description: Identifier of the Center of Excellence provider. No provider names or quality data are available.
       - name: surgery_date
@@ -147,8 +146,8 @@ models:
         data_tests: [not_null]
       - name: episode_status
         description: >
-          Current status: SCHEDULED, COMPLETED or CANCELLED (REFERRED is possible but no episode is currently
-          REFERRED). Only COMPLETED episodes earn case-rate revenue.
+          Current status: REFERRED, SCHEDULED, COMPLETED or CANCELLED. Only COMPLETED episodes earn case-rate
+          revenue.
         data_tests:
           - not_null
           - accepted_values:
@@ -159,13 +158,13 @@ models:
           behind surgery_date for month-end surgeries, so grouping revenue by invoice_month gives the wrong answer.
           Use revenue_attribution_month.
       - name: record_updated_date
-        description: Date the episode's current status record was written. On or before 2026-06-30.
+        description: Date the episode's current status record was written. On or before the as-of date.
         data_tests: [not_null]
       - name: fiscal_year
         description: Year of the financial quarter containing surgery_date.
         data_tests: [not_null]
       - name: quarter_label
-        description: Financial quarter containing surgery_date, as YYYY-QN (2026-Q2 = April to June 2026).
+        description: Financial quarter containing surgery_date, as YYYY-QN (Q2 = April to June).
         data_tests: [not_null]
       - name: program_id
         description: Employer program of the episode's fee line.
@@ -208,13 +207,13 @@ models:
 
   - name: dim_fee_schedules
     description: >
-      Contract fee lines with their program, employer and utilization pacing as of 2026-06-30. GRAIN: one row per
-      fee_id. Includes CASE_RATE and PLATFORM_FEE lines that belong to an employer program and start on or before
-      2026-06-30. Pacing (utilization against contract) applies to CASE_RATE lines only; on PLATFORM_FEE lines the
+      Contract fee lines with their program, employer and utilization pacing as of the as-of date (as_of_date).
+      GRAIN: one row per fee_id. Includes CASE_RATE and PLATFORM_FEE lines that belong to an employer program and
+      start on or before the as-of date. Pacing (utilization against contract) applies to CASE_RATE lines only; on PLATFORM_FEE lines the
       episode count, expected episodes and pacing are null. Pacing = completed episodes / expected episodes, where
-      expected = projected_episodes x the share of the fee line's (corrected) effective window elapsed by
-      2026-06-30, in days. Pacing below 1 means the line is behind projection (under-utilizing its contract). Use
-      this table for utilization risk. Excludes fee lines with no program (DQ-07: FEE-390, FEE-490).
+      expected = projected_episodes x the share of the fee line's (corrected) effective window elapsed by the
+      as-of date, in days. Pacing below 1 means the line is behind projection (under-utilizing its contract). Use
+      this table for utilization risk. Excludes fee lines with no program (DQ-07).
     data_tests:
       - expression_is_true:
           name: dim_fee_schedules_pacing_only_on_case_rate
@@ -282,10 +281,10 @@ models:
         data_tests: [not_null]
       - name: episodes_completed_to_date
         description: >
-          CASE_RATE only. Episodes on this line whose current status is COMPLETED as of 2026-06-30, with surgery inside
+          CASE_RATE only. Episodes on this line whose current status is COMPLETED as of as_of_date, with surgery inside
           the corrected window. Null on PLATFORM_FEE lines.
       - name: as_of_date
-        description: Date the pacing is measured as of (2026-06-30, the care platform extract date).
+        description: Date the pacing is measured as of, which is the care platform extract date (project var as_of_date).
         data_tests: [not_null]
       - name: term_duration_days
         description: Days in the corrected window (effective_start_corrected to effective_end_corrected), inclusive.
@@ -293,8 +292,8 @@ models:
         description: Days of the corrected window elapsed through as_of_date, inclusive.
       - name: term_progress_pct
         description: >
-          Share of the corrected window elapsed by as_of_date, as a fraction from 0 to 1 (0.4959 = 49.6%; 1 for
-          lines whose window has ended, such as FEE-312).
+          Share of the corrected window elapsed by as_of_date, as a fraction from 0 to 1 (0.5 = 50%; 1 for lines
+          whose window has ended).
         data_tests:
           - expression_is_true:
               name: dim_fee_schedules_term_progress_is_a_fraction
@@ -340,14 +339,14 @@ models:
 
   - name: fct_case_rate_utilization_risk_scores
     description: >
-      Escalation rules for under-utilizing case-rate fee lines, as of 2026-06-30. GRAIN: one row per CASE_RATE fee_id
+      Escalation rules for under-utilizing case-rate fee lines, as of as_of_date. GRAIN: one row per CASE_RATE fee_id
       (join to dim_fee_schedules on fee_id for pacing, revenue at risk, program and employer). A line is flagged for
       Client Success (will_notify) when it trips at least one notification rule and no silencing rule.
       Notification rules: pacing below 0.5 ("Pacing under 50%"); term_revenue_at_risk above $100,000 ("High RaR").
       Silencing rules: pacing above 1 ("Pacing within expectations"); less than 25% of the term elapsed ("Pacing
-      score is unreliable early in term"). As of 2026-06-30 four lines are flagged: FEE-307 (Marston Cardiac),
-      FEE-312 (Bayview Bariatric Pilot, term ended 2026-06-30), FEE-305 (Bayview Union Cancer Care) and FEE-304
-      (Bayview Joint & Spine). FEE-311 (Harrow) trips High RaR but is silenced as too early in its term.
+      score is unreliable early in term"). A line can trip a notification rule and still be silenced, for example
+      high revenue at risk early in its term. A line whose term has ended (term_days_remaining = 0) has a final
+      shortfall, not a future risk.
     data_tests:
       - expression_is_true:
           name: fct_case_rate_utilization_risk_scores_will_notify_matches_rules
@@ -361,7 +360,7 @@ models:
           - relationships:
               arguments: {to: ref('dim_fee_schedules'), field: fee_id}
       - name: as_of_date
-        description: Date the rules are evaluated as of (2026-06-30). Join to dim_fee_schedules on fee_id and as_of_date.
+        description: Date the rules are evaluated as of (project var as_of_date). Join to dim_fee_schedules on fee_id and as_of_date.
         data_tests: [not_null]
       - name: term_days_remaining
         description: Days left in the fee line's corrected window after as_of_date. 0 when the window has ended.
@@ -394,11 +393,11 @@ models:
   - name: fct_billing_adjustments
     description: >
       Finance adjustments posted in NetSuite: credit memos, performance guarantee credits, savings guarantee
-      true-ups and invoice corrections. GRAIN: one row per memo_id. Only adjustments posted on or before 2026-06-30
+      true-ups and invoice corrections. GRAIN: one row per memo_id. Only adjustments posted on or before the as-of date
       and on a program that exists (DQ-21, DQ-17). Duplicate memos are removed (DQ-15). Amounts are added to
       discounted revenue at the program and billing-month level; they already appear in
-      fct_program_revenue_monthly.total_adjustments, so do not add them again. Two May performance guarantee
-      credits are positive, unlike all others (DQ-18), and are kept as posted.
+      fct_program_revenue_monthly.total_adjustments, so do not add them again. Guarantee credits are expected to be
+      negative; any positive guarantee credit is kept as posted pending Finance review (DQ-18).
     columns:
       - name: memo_id
         description: Identifier of the posted adjustment. Unique in this table.
@@ -417,10 +416,10 @@ models:
         data_tests: [not_null]
       - name: reason
         description: >
-          Kind of adjustment, lowercase free text: performance guarantee credit, savings guarantee true-up, goodwill
-          credit, invoice correction.
+          Kind of adjustment, lowercase free text, such as a credit memo, performance guarantee credit or savings
+          guarantee true-up.
       - name: posted_date
-        description: Date Finance posted the adjustment. On or before 2026-06-30.
+        description: Date Finance posted the adjustment. On or before the as-of date.
         data_tests: [not_null]
       - name: program_id
         description: Employer program the adjustment applies to.
@@ -447,7 +446,7 @@ models:
 
   - name: dim_programs
     description: >
-      Employer benefit programs that have gone live by 2026-06-30. GRAIN: one row per program_id. A program is one
+      Employer benefit programs that have gone live by the as-of date. GRAIN: one row per program_id. A program is one
       employer benefit, such as an employer's orthopedic and spine surgery benefit, governed by the fee lines in
       dim_fee_schedules. Join to dim_accounts on account_id for the employer.
     columns:
@@ -463,7 +462,7 @@ models:
       - name: program_name
         description: Name of the program.
       - name: service_line
-        description: Clinical service line (Orthopedics & Spine, Bariatric, Oncology, Cardiac).
+        description: Clinical service line of the program.
       - name: tpa_name
         description: Third-party administrator (TPA).
       - name: go_live_date
@@ -477,23 +476,22 @@ models:
     description: >
       Employer client accounts and the top-level employer each rolls up to. GRAIN: one row per account_id.
       Subsidiaries, unions and affiliated groups are child accounts; one employer = one parent_account_id. The
-      hierarchy is one level deep. An account whose recorded parent does not exist rolls up to itself (DQ-13). EMP-102
-      "alder ridge logistics" is a child of EMP-101 "Alder Ridge Logistics" with a mis-entered name (DQ-14); report
-      parent_account_name.
+      hierarchy is one level deep. An account whose recorded parent does not exist rolls up to itself (DQ-13). A
+      child account's name can be a mis-entered copy of its parent's (DQ-14); report parent_account_name.
     data_tests:
       - expression_is_true:
           name: dim_accounts_parent_is_top_level
           arguments: {expression: "parent_account_id in (select account_id from {{ ref('dim_accounts') }} where parent_account_id = account_id)"}
     columns:
       - name: account_id
-        description: Salesforce account id (e.g. EMP-101). Unique in this table.
+        description: Salesforce account id. Unique in this table.
         data_tests: [unique, not_null]
       - name: account_name
         description: Account name as entered in Salesforce.
       - name: industry
         description: Industry of the employer.
       - name: funding_type
-        description: Self-funded or Level-funded.
+        description: Funding type of the account.
       - name: parent_account_id
         description: Top-level employer account. Equals account_id for top-level accounts.
         data_tests: [not_null]

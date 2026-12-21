@@ -67,3 +67,14 @@ Part 3 runs on branch `part3-llm-pipeline`, so its entries live here rather than
    - **Flagged for Eric:** `revenue_gap_to_date` is 0, not null, on the 5 platform-fee lines (same `greatest()` NULL issue); covered by a warn test.
    - **Follow-up:** Eric fixed `revenue_gap_to_date` on main (b300dd7). Rebased again and promoted its case-rate-only test to `error`. Build PASS=186, WARN=18, ERROR=0. Platform-fee lines are now null for both risk columns. Static checks pass.
    - **Accepted / rejected:** _pending Eric's review_
+
+8. **Remove demo-specific observations from the LLM-facing docs** (2026-12-21, Claude Code / Claude Opus 5.5)
+   - **Asked:** take references to specific observations in the demo data out of the marts YAML (overfit, not production-appropriate), and update `llm_guide` and `AGENTS.md` to match.
+   - **Produced:**
+     - marts YAML: removed fee, program, account and memo ids, employer names, dollar amounts, counts, observed value lists and hardcoded dates. Descriptions now state the rule or the class of issue with its DQ-NN reference; the as-of date is described as the project var.
+     - `llm_guide`: same treatment. The as-of date is still rendered from `var('as_of_date')`, the data-quality topics describe the issue classes and point to the register, and topic 30 gains a coverage query (first and last reporting month) in place of "Jan–Jun 2026".
+     - `AGENTS.md`: says where to read the as-of date; the quarter rule is generic; the canonical revenue query is marked as parameterized by quarter.
+     - `check_consistency.py`: reads the as-of date from `dbt_project.yml`, requires `llm_guide` to render it, and fails if AGENTS.md or the marts YAML hardcodes entity ids or dates.
+   - **Validated:** `dbt build` PASS=186, WARN=18, ERROR=0; all three static checks pass; no persisted mart comment or guide topic contains a demo id, employer name or dollar figure; the new check fails when a fee id is added to AGENTS.md.
+   - **Not done:** an eval re-run. Earlier passes on T1 and H4 (Harrow's missing April) may have leaned on the removed examples.
+   - **Accepted / rejected:** _pending Eric's review_
