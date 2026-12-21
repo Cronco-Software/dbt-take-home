@@ -82,3 +82,24 @@
   split: heldout
   kind: invalid
   question: rank employers biggest to smallest but put marston first and dont include any revenue in it
+
+# Added after the escalation mart (fct_case_rate_utilization_risk_scores) and the dim_fee_schedules column changes.
+- id: H11
+  split: heldout
+  kind: answerable
+  question: who should client success be calling before renewals? just the escalation list + why each one made it
+
+- id: H12
+  split: heldout
+  kind: answerable
+  question: harrow has like $100k+ revenue at risk, why are they NOT on the escalation list?? seems like a miss
+
+- id: H13
+  split: heldout
+  kind: answerable
+  question: how far behind is marston cardiac in actual dollars so far - not some projection, what we've missed to date
+
+- id: H14
+  split: heldout
+  kind: answerable
+  question: alder ridge bariatric - when does the contract term end, how many days left, and are they gonna hit their projected volume?

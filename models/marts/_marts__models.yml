@@ -218,7 +218,7 @@ models:
     data_tests:
       - expression_is_true:
           name: dim_fee_schedules_pacing_only_on_case_rate
-          arguments: {expression: "fee_type = 'CASE_RATE' or (pacing is null and n_care_episodes_completed is null)"}
+          arguments: {expression: "fee_type = 'CASE_RATE' or (pacing is null and episodes_completed_to_date is null)"}
     columns:
       - name: fee_id
         description: Identifier of the contract fee line. Unique in this table.
@@ -280,43 +280,119 @@ models:
       - name: effective_end_corrected
         description: "End of the window: the earlier of the contracted end and the program's term-end date."
         data_tests: [not_null]
-      - name: n_care_episodes_completed
+      - name: episodes_completed_to_date
         description: >
           CASE_RATE only. Episodes on this line whose current status is COMPLETED as of 2026-06-30, with surgery inside
           the corrected window. Null on PLATFORM_FEE lines.
-      - name: total_schedule_days
-        description: Days in the corrected window, inclusive.
-      - name: schedule_days_completed
-        description: Days of the corrected window elapsed through 2026-06-30, inclusive.
-      - name: current_schedule_progress_ratio
-        description: Share of the corrected window elapsed by 2026-06-30, from 0 to 1 (1 for lines that have ended).
-      - name: current_expected_episodes
+      - name: as_of_date
+        description: Date the pacing is measured as of (2026-06-30, the care platform extract date).
+        data_tests: [not_null]
+      - name: term_duration_days
+        description: Days in the corrected window (effective_start_corrected to effective_end_corrected), inclusive.
+      - name: term_days_completed_to_date
+        description: Days of the corrected window elapsed through as_of_date, inclusive.
+      - name: term_progress_pct
         description: >
-          CASE_RATE only. Episodes expected by 2026-06-30: projected_episodes x current_schedule_progress_ratio.
+          Share of the corrected window elapsed by as_of_date, as a fraction from 0 to 1 (0.4959 = 49.6%; 1 for
+          lines whose window has ended, such as FEE-312).
+        data_tests:
+          - expression_is_true:
+              name: dim_fee_schedules_term_progress_is_a_fraction
+              arguments: {expression: "term_progress_pct between 0 and 1"}
+      - name: expected_episodes_to_date
+        description: >
+          CASE_RATE only. Episodes expected by as_of_date if the line were on projection:
+          projected_episodes x term_progress_pct.
       - name: pacing
         description: >
-          CASE_RATE only. n_care_episodes_completed / current_expected_episodes. Below 1 = behind projection
-          (e.g. 0.25 = a quarter of expected volume). Sort ascending for the worst-pacing lines.
+          CASE_RATE only. The pacing ratio: episodes_completed_to_date / expected_episodes_to_date. Below 1 = behind
+          projection (0.25 = a quarter of expected volume). Sort ascending for the worst-pacing lines.
       - name: estimated_term_episodes_at_pacing
         description: >
           CASE_RATE only. Episodes the line would complete over its full term if the current pace continues:
           projected_episodes x pacing. A straight-line projection, noisy early in the term.
       - name: term_revenue_at_risk
         description: >
-          CASE_RATE only. Revenue at risk: the projected term shortfall at current pace times the net case rate,
-          greatest(projected_episodes - estimated_term_episodes_at_pacing, 0) x rate x (1 - discount_pct_normalized).
-          0 when on or ahead of pace. Assumes episodes are spread evenly over the term; unreliable early in a term
-          (see current_schedule_progress_ratio). See docs/assumptions.md.
+          CASE_RATE only. Revenue at risk over the full term: the projected term shortfall at current pace times the
+          net case rate, greatest(projected_episodes - estimated_term_episodes_at_pacing, 0) x rate x
+          (1 - discount_pct_normalized). 0 when on or ahead of pace. Assumes episodes are spread evenly over the
+          term; unreliable early in a term (see term_progress_pct). Compare revenue_gap_to_date, the shortfall so
+          far. See docs/assumptions.md.
         data_tests:
           - expression_is_true:
               name: dim_fee_schedules_term_revenue_at_risk_not_negative
               arguments: {expression: "term_revenue_at_risk is null or term_revenue_at_risk >= 0"}
           - expression_is_true:
-              # Known issue, flagged for Eric: DuckDB greatest() skips NULLs, so lines with null pacing (all
-              # PLATFORM_FEE lines) get 0 instead of null. Warn until the model wraps the expression in a case.
               name: dim_fee_schedules_term_revenue_at_risk_only_on_case_rate
               arguments: {expression: "fee_type = 'CASE_RATE' or term_revenue_at_risk is null"}
+      - name: revenue_gap_to_date
+        description: >
+          CASE_RATE only. Revenue shortfall so far: greatest(expected_episodes_to_date - episodes_completed_to_date, 0)
+          x rate x (1 - discount_pct_normalized). 0 when on or ahead of pace. Unlike term_revenue_at_risk, it does
+          not project the pace forward.
+        data_tests:
+          - expression_is_true:
+              name: dim_fee_schedules_revenue_gap_to_date_not_negative
+              arguments: {expression: "revenue_gap_to_date is null or revenue_gap_to_date >= 0"}
+          - expression_is_true:
+              # Known issue, flagged for Eric: DuckDB greatest() skips NULLs, so PLATFORM_FEE lines (null expected
+              # episodes) get 0 instead of null. Warn until the model wraps the expression in a case.
+              name: dim_fee_schedules_revenue_gap_to_date_only_on_case_rate
+              arguments: {expression: "fee_type = 'CASE_RATE' or revenue_gap_to_date is null"}
               config: {severity: warn}
+
+  - name: fct_case_rate_utilization_risk_scores
+    description: >
+      Escalation rules for under-utilizing case-rate fee lines, as of 2026-06-30. GRAIN: one row per CASE_RATE fee_id
+      (join to dim_fee_schedules on fee_id for pacing, revenue at risk, program and employer). A line is flagged for
+      Client Success (will_notify) when it trips at least one notification rule and no silencing rule.
+      Notification rules: pacing below 0.5 ("Pacing under 50%"); term_revenue_at_risk above $100,000 ("High RaR").
+      Silencing rules: pacing above 1 ("Pacing within expectations"); less than 25% of the term elapsed ("Pacing
+      score is unreliable early in term"). As of 2026-06-30 four lines are flagged: FEE-307 (Marston Cardiac),
+      FEE-312 (Bayview Bariatric Pilot, term ended 2026-06-30), FEE-305 (Bayview Union Cancer Care) and FEE-304
+      (Bayview Joint & Spine). FEE-311 (Harrow) trips High RaR but is silenced as too early in its term.
+    data_tests:
+      - expression_is_true:
+          name: fct_case_rate_utilization_risk_scores_will_notify_matches_rules
+          arguments: {expression: "will_notify = (n_notify_rules_tripped > 0 and n_silence_rules_tripped = 0)"}
+    columns:
+      - name: fee_id
+        description: CASE_RATE fee line. Unique in this table.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_fee_schedules'), field: fee_id}
+      - name: as_of_date
+        description: Date the rules are evaluated as of (2026-06-30). Join to dim_fee_schedules on fee_id and as_of_date.
+        data_tests: [not_null]
+      - name: term_days_remaining
+        description: Days left in the fee line's corrected window after as_of_date. 0 when the window has ended.
+        data_tests:
+          - expression_is_true:
+              name: fct_case_rate_utilization_risk_scores_days_remaining_not_negative
+              arguments: {expression: "term_days_remaining >= 0"}
+      - name: notification_reasons
+        description: >
+          List of notification rules the line trips: "Pacing under 50%" (pacing below 0.5) and/or "High RaR"
+          (term_revenue_at_risk above $100,000). Empty list when none.
+      - name: silence_alarm_reasons
+        description: >
+          List of silencing rules the line trips: "Pacing within expectations" (pacing above 1) and/or "Pacing score
+          is unreliable early in term" (term_progress_pct below 0.25). Empty list when none.
+      - name: n_notify_rules_tripped
+        description: Number of notification rules tripped (length of notification_reasons).
+        data_tests: [not_null]
+      - name: n_silence_rules_tripped
+        description: Number of silencing rules tripped (length of silence_alarm_reasons).
+        data_tests: [not_null]
+      - name: will_notify
+        description: >
+          True when the line should be escalated to Client Success: at least one notification rule and no silencing
+          rule. Filter will_notify = true for the escalation list.
+        data_tests: [not_null]
+      - name: decisions
+        description: All rules tripped, silencing reasons first, then notification reasons. For display.
 
   - name: fct_billing_adjustments
     description: >

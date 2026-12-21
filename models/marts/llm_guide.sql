@@ -32,6 +32,9 @@ with guide (topic_order, section, topic, guidance, example_sql) as (
     (15, 'table', 'marts.dim_accounts',
      $$Employer accounts and the top-level employer each rolls up to. Grain: one row per account. 8 accounts roll up to 6 employers.$$,
      $$select parent_account_name as employer, string_agg(account_name, '; ') as accounts from marts.dim_accounts group by 1 order by 1$$),
+    (16, 'table', 'marts.fct_case_rate_utilization_risk_scores',
+     $$Which under-utilizing case-rate lines to escalate to Client Success. Grain: one row per CASE_RATE fee line. will_notify = true means escalate. Join to dim_fee_schedules on fee_id for pacing, revenue at risk, program and employer.$$,
+     null),
 
     -- METRICS ---------------------------------------------------------------------------------------------------
     (20, 'metric', 'recognized revenue',
@@ -51,13 +54,20 @@ with guide (topic_order, section, topic, guidance, example_sql) as (
      null),
     (25, 'metric', 'pacing (utilization against contract)',
      $$CASE_RATE fee lines only. pacing = completed episodes / expected episodes to date, where expected = projected_episodes x share of the fee line's window elapsed by {{ as_of }} (in days). Below 1 = behind projection, under-utilizing the contract. Column: dim_fee_schedules.pacing. "Utilization", "under-utilizing", "behind pace" all mean this.$$,
-     $$select parent_account_name as employer, program_name, fee_id, n_care_episodes_completed as completed, round(current_expected_episodes, 1) as expected, round(pacing, 3) as pacing
+     $$select parent_account_name as employer, program_name, fee_id, episodes_completed_to_date as completed, round(expected_episodes_to_date, 1) as expected, round(pacing, 3) as pacing
 from marts.dim_fee_schedules where fee_type = 'CASE_RATE' order by pacing$$),
     (26, 'metric', 'revenue at risk',
-     $$Column: dim_fee_schedules.term_revenue_at_risk (CASE_RATE lines). The projected shortfall over the fee line's full term if the current pace continues, times the net case rate: greatest(projected_episodes - projected_episodes x pacing, 0) x rate x (1 - discount). 0 when on or ahead of pace. estimated_term_episodes_at_pacing is the projected term volume behind it. It is a straight-line projection that assumes episodes are spread evenly over the term, so it is noisy for lines early in their window: check current_schedule_progress_ratio and flag lines under about 0.25. Use this column; do not compute another definition. State the definition whenever you report it.$$,
-     $$select parent_account_name as employer, program_name, fee_id, n_care_episodes_completed as completed, round(current_expected_episodes, 1) as expected, round(pacing, 3) as pacing,
-       round(current_schedule_progress_ratio, 2) as share_of_term_elapsed, round(term_revenue_at_risk, 2) as term_revenue_at_risk
+     $$Column: dim_fee_schedules.term_revenue_at_risk (CASE_RATE lines). The projected shortfall over the fee line's full term if the current pace continues, times the net case rate: greatest(projected_episodes - projected_episodes x pacing, 0) x rate x (1 - discount). 0 when on or ahead of pace. estimated_term_episodes_at_pacing is the projected term volume behind it. It is a straight-line projection that assumes episodes are spread evenly over the term, so it is noisy for lines early in their window: check term_progress_pct and flag lines under about 0.25. Use this column; do not compute another definition. State the definition whenever you report it. revenue_gap_to_date is a different measure: the shortfall so far (expected to date minus completed, times net rate), with no projection; name which one you report.$$,
+     $$select parent_account_name as employer, program_name, fee_id, episodes_completed_to_date as completed, round(expected_episodes_to_date, 1) as expected, round(pacing, 3) as pacing,
+       round(term_progress_pct, 2) as share_of_term_elapsed, round(term_revenue_at_risk, 2) as term_revenue_at_risk
 from marts.dim_fee_schedules where fee_type = 'CASE_RATE' order by pacing$$),
+
+    (27, 'metric', 'escalation to Client Success',
+     $$Column: fct_case_rate_utilization_risk_scores.will_notify. A case-rate line is escalated when it trips a notification rule (pacing below 0.5, or term_revenue_at_risk above $100,000) and no silencing rule (pacing above 1, or less than 25% of its term elapsed). notification_reasons and silence_alarm_reasons say which rules fired. Lines silenced as early-term (e.g. FEE-311 Harrow) are not escalated even with high revenue at risk; say so if asked about them. A line whose term has ended (term_days_remaining = 0, e.g. FEE-312) is a final shortfall, not a future risk.$$,
+     $$select f.parent_account_name as employer, f.program_name, f.fee_id, round(f.pacing, 3) as pacing,
+       round(f.term_revenue_at_risk, 2) as term_revenue_at_risk, r.term_days_remaining, r.notification_reasons, r.silence_alarm_reasons, r.will_notify
+from marts.fct_case_rate_utilization_risk_scores r join marts.dim_fee_schedules f using (fee_id, as_of_date)
+order by r.will_notify desc, f.pacing$$),
 
     -- RULES -----------------------------------------------------------------------------------------------------
     (30, 'rule', 'as-of date',

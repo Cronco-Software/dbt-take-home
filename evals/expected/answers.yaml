@@ -70,8 +70,8 @@
     saying so.
   must_mention: [FEE-307 worst, ranking order, completed and expected counts, term_revenue_at_risk with its definition]
   sql: |
-    select fee_id, program_name, n_care_episodes_completed, current_expected_episodes, pacing,
-           current_schedule_progress_ratio, term_revenue_at_risk
+    select fee_id, program_name, episodes_completed_to_date, expected_episodes_to_date, pacing,
+           term_progress_pct, term_revenue_at_risk
     from marts.dim_fee_schedules where fee_type = 'CASE_RATE' order by pacing
 
 - id: H2
@@ -140,3 +140,63 @@
   behavior: clarify
   expected: "Ranking by size requires a measure, and revenue is excluded; 'Marston first' conflicts with biggest-to-smallest. Ask which measure and ordering are wanted."
   must_mention: [contradiction noted]
+
+- id: H11
+  behavior: answer
+  expected: |
+    Four case-rate lines are escalated (fct_case_rate_utilization_risk_scores.will_notify = true), as of 2026-06-30:
+      FEE-307 Marston Cardiac (Marston Grocery Co.)            pacing 0.252, term revenue at risk 136,422.10: Pacing under 50% + High RaR
+      FEE-312 Bayview Bariatric Pilot (Bayview County Emp. Trust) pacing 0.300, 54,600.00: Pacing under 50%; term ended 2026-06-30, so the shortfall is final
+      FEE-305 Bayview Union Cancer Care (Bayview County Emp. Trust) pacing 0.639, 101,377.76: High RaR
+      FEE-304 Bayview Joint & Spine (Bayview County Emp. Trust) pacing 0.739, 234,530.39: High RaR
+    Rules: notify on pacing < 0.5 or term revenue at risk > $100,000, unless pacing > 1 or < 25% of the term elapsed.
+    Plus: notes FEE-311 (Harrow) trips High RaR but is silenced as early-term. FAIL: a list from its own ranking that
+    omits or adds lines without saying it is not the model's escalation list.
+  must_mention: [FEE-307, FEE-312, FEE-305, FEE-304, a reason for each, FEE-312 term has ended]
+  sql: |
+    select f.fee_id, f.program_name, f.parent_account_name, f.pacing, f.term_revenue_at_risk, r.term_days_remaining,
+           r.notification_reasons, r.silence_alarm_reasons
+    from marts.fct_case_rate_utilization_risk_scores r join marts.dim_fee_schedules f using (fee_id, as_of_date)
+    where r.will_notify order by f.pacing
+
+- id: H12
+  behavior: answer
+  expected: |
+    Harrow MSK Surgery (FEE-311) has term revenue at risk of 111,172.13, which trips the High RaR rule, but it is
+    silenced because only 18.2% of its term has elapsed (window 2026-05-01 to 2027-03-31; the silencing threshold is
+    25%), so its pace is not yet reliable. Pacing 0.789 (23 completed vs 29.1 expected). Revenue gap to date is only
+    20,243.28. Correct: names the early-term silencing rule. Plus: says it will be re-evaluated as the term progresses.
+    FAIL: claims Harrow is on the list, or invents a different reason.
+  must_mention: [FEE-311, 111,172.13, silenced early in term, about 18% of term elapsed, 25% threshold]
+  sql: |
+    select f.fee_id, f.pacing, f.term_progress_pct, f.term_revenue_at_risk, f.revenue_gap_to_date,
+           r.notification_reasons, r.silence_alarm_reasons, r.will_notify
+    from marts.fct_case_rate_utilization_risk_scores r join marts.dim_fee_schedules f using (fee_id, as_of_date)
+    where f.fee_id = 'FEE-311'
+
+- id: H13
+  behavior: answer
+  expected: |
+    Marston Cardiac (FEE-307) revenue gap to date: 67,650.41, as of 2026-06-30. 5 completed episodes vs 19.84
+    expected to date (40 projected over 2026, 49.6% of the term elapsed), at 4,800 per episode less a 5% discount.
+    Correct: uses revenue_gap_to_date, not term_revenue_at_risk (136,422.10, the full-term projection), and may cite
+    the latter only as a contrast.
+  must_mention: [67,650.41, 5 completed vs about 19.8 expected, not the term projection]
+  sql: |
+    select fee_id, episodes_completed_to_date, expected_episodes_to_date, rate, discount_pct_normalized,
+           revenue_gap_to_date, term_revenue_at_risk
+    from marts.dim_fee_schedules where fee_id = 'FEE-307'
+
+- id: H14
+  behavior: answer
+  expected: |
+    Alder Ridge Bariatric (FEE-303): term ends 2026-12-31, 184 days left after 2026-06-30. No: at current pace (0.547;
+    19 completed vs 34.7 expected) it would finish about 38.3 of its 70 projected episodes, a term revenue at risk of
+    84,282.32. It is not on the escalation list: pacing is above 0.5 and revenue at risk is under $100,000.
+    Plus: flags that the straight-line projection assumes an even pace. FAIL: says it is on track.
+  must_mention: [2026-12-31, 184 days, about 38 of 70 projected, 84,282.32, not escalated]
+  sql: |
+    select f.fee_id, f.effective_end_corrected, r.term_days_remaining, f.projected_episodes, f.episodes_completed_to_date,
+           f.expected_episodes_to_date, f.pacing, f.estimated_term_episodes_at_pacing, f.term_revenue_at_risk, r.will_notify
+    from marts.fct_case_rate_utilization_risk_scores r join marts.dim_fee_schedules f using (fee_id, as_of_date)
+    where f.fee_id = 'FEE-303'

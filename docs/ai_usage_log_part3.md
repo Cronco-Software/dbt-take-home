@@ -54,3 +54,15 @@ Part 3 runs on branch `part3-llm-pipeline`, so its entries live here rather than
      - After the rebase: AGENTS.md, guide and YAML updated to Eric's column; two new tests; H1 answer key updated; `evals/results/run_04.md`.
    - **Validated:** rebuilt from scratch (PASS=170 WARN=19 ERROR=0; only marts and seeds in the file). Ran all three check scripts. Scored all 15 answers against the marts: tuning 5/5, held-out 10/10, 0 wrong numbers.
    - **Accepted / rejected:** pending Eric's review
+
+7. **PR #1 review: rebase, marts YAML, new eval questions** (2026-12-21, Claude Code / Claude Opus 5.5)
+   - **Asked (PR review):** rebase onto main; update the marts YAML for the mart changes; add questions that exercise the new mart and the `dim_fee_schedules` changes.
+   - **Produced:**
+     - rebased the 8 branch commits onto `main` (no conflicts)
+     - marts YAML: renamed `dim_fee_schedules` pacing columns, documented `as_of_date` and `revenue_gap_to_date`, made the `term_revenue_at_risk` case-rate test `error` (now fixed in the model), and documented and tested `fct_case_rate_utilization_risk_scores`
+     - `llm_guide` (new table topic 16 and escalation metric 27) and `AGENTS.md` (table row, rule 9) updated, with stale column names replaced
+     - held-out questions H11–H14 with expected answers; eval README counts and stopping rule updated
+   - **Validated:** `dbt build` PASS=185, WARN=19, ERROR=0; all three static checks pass; the SQL for every expected answer runs and its values match the marts.
+   - **Not done:** an eval run on H11–H14.
+   - **Flagged for Eric:** `revenue_gap_to_date` is 0, not null, on the 5 platform-fee lines (same `greatest()` NULL issue); covered by a warn test.
+   - **Accepted / rejected:** _pending Eric's review_
