@@ -78,3 +78,9 @@ Part 3 runs on branch `part3-llm-pipeline`, so its entries live here rather than
    - **Validated:** `dbt build` PASS=186, WARN=18, ERROR=0; all three static checks pass; no persisted mart comment or guide topic contains a demo id, employer name or dollar figure; the new check fails when a fee id is added to AGENTS.md.
    - **Not done:** an eval re-run. Earlier passes on T1 and H4 (Harrow's missing April) may have leaned on the removed examples.
    - **Accepted / rejected:** _pending Eric's review_
+
+9. **Eval run 05** (2026-12-21, Claude Code / Claude Opus 5.5 orchestrating; Claude Sonnet 5.5 answering)
+   - **Asked:** force-push the rebased branch, then re-run the full eval.
+   - **Produced:** force-pushed `part3-llm-pipeline` (0049342); ran all 19 questions; scored them in `evals/results/run_05.md`.
+   - **Validated:** each answer scored by hand against `evals/expected/answers.yaml`. Tuning 5/5, held-out 13/14, 0 confident wrong numbers. H10 failed (contradiction not named); H12 has a prose error about the term length; T1 hedged on Harrow's go-live after the example was removed.
+   - **Accepted / rejected:** _pending Eric's review_
