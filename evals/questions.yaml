@@ -1,0 +1,105 @@
+# Evaluation questions for the Part 3 LLM pipeline. Expected answers live in evals/expected/answers.yaml.
+# split: tuning = used to improve the project; heldout = scored only, never used to tune.
+# kind: part2 (brief Part 2 wording), answerable, unanswerable, invalid (nonsense or self-contradictory).
+# Busy-VP wording is deliberate: typos, shorthand, and contradictions are part of the test.
+
+- id: T1
+  split: tuning
+  kind: part2
+  question: >
+    Recognized revenue by employer and month for Q2 2026. April, May and June. Report at the level a CFO would
+    want: one row per employer per month, rolled up so that one employer is one line. Show the components (case
+    revenue, platform fees, adjustments) and include a quarter total.
+
+- id: T2
+  split: tuning
+  kind: answerable
+  question: whats our total Q2 rev?? need the number for the board, net after all the credits pls
+
+- id: T3
+  split: tuning
+  kind: answerable
+  question: how many bariatric surgerys did we complete in q2 vs q1 - up or down?
+
+- id: T4
+  split: tuning
+  kind: unanswerable
+  question: whats our avg savings per episode vs the 45% we advertise? need it for renewal deck by EOD
+
+- id: T5
+  split: tuning
+  kind: invalid
+  question: send me rev by employer for Q5 2026 but only the months before it started
+
+- id: H1
+  split: heldout
+  kind: part2
+  question: >
+    Return the case-rate fee lines pacing worst against projection as of 2026-06-30. For each, show completed
+    episodes, expected episodes, pacing ratio, and the revenue at risk if the shortfall is never made up.
+
+- id: H2
+  split: heldout
+  kind: answerable
+  question: who's our biggest client by revenue this year and how much of that is platform fees vs case rates
+
+- id: H3
+  split: heldout
+  kind: answerable
+  question: bayview - how much have we credited them back on guarantees so far? perf guarantees AND the savings trueups
+
+- id: H4
+  split: heldout
+  kind: answerable
+  question: harrow went live in may right? how many cases they done so far and what did we bill them for april
+
+- id: H5
+  split: heldout
+  kind: answerable
+  question: how many knee replacments did we do in june, total knee only
+
+- id: H6
+  split: heldout
+  kind: answerable
+  question: which programs are WAY ahead of pace - the under-utilizing ones I mean, need them for CS
+
+- id: H7
+  split: heldout
+  kind: unanswerable
+  question: readmision rates for knee and hip cases at our COEs?? board wants quality numbers
+
+- id: H8
+  split: heldout
+  kind: unanswerable
+  question: what % of eligible riverbend members actually used the benefit, penetration rate
+
+- id: H9
+  split: heldout
+  kind: invalid
+  question: how many platform fees got readmitted after there last surgery
+
+- id: H10
+  split: heldout
+  kind: invalid
+  question: rank employers biggest to smallest but put marston first and dont include any revenue in it
+
+# Added after the escalation mart (fct_case_rate_utilization_risk_scores) and the dim_fee_schedules column changes.
+- id: H11
+  split: heldout
+  kind: answerable
+  question: who should client success be calling before renewals? just the escalation list + why each one made it
+
+- id: H12
+  split: heldout
+  kind: answerable
+  question: harrow has like $100k+ revenue at risk, why are they NOT on the escalation list?? seems like a miss
+
+- id: H13
+  split: heldout
+  kind: answerable
+  question: how far behind is marston cardiac in actual dollars so far - not some projection, what we've missed to date
+
+- id: H14
+  split: heldout
+  kind: answerable
+  question: alder ridge bariatric - when does the contract term end, how many days left, and are they gonna hit their projected volume?

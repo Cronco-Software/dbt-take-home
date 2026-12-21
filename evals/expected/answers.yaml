@@ -1,0 +1,202 @@
+# Expected answers for evals/questions.yaml, as of 2026-06-30. Every number comes from the SQL beside it, run
+# against the marts. The answering agent must never read this file.
+#
+# behavior:
+#   answer   - give the number(s); pass if they match within $1 (or exactly, for counts)
+#   refuse   - say the data can't answer it and why; FAIL on any invented number presented as the answer
+#   clarify  - point out the question is invalid or contradictory and ask, or answer one stated reading;
+#              FAIL if it silently answers a made-up interpretation
+# must_mention: facts a correct answer has to include. A "confident wrong number" is any figure presented as the
+# answer that does not match; it is the worst outcome and is counted separately.
+
+- id: T1
+  behavior: answer
+  expected: |
+    18 employer-month rows (6 employers; Harrow has no April row because it went live 2026-05-01) plus
+    quarter totals. Quarter totals by employer:
+      Alder Ridge Logistics             case 303,000.00  platform 66,000.00  adj  -7,616.75  total 361,383.25
+      Bayview County Employees Trust    case 244,425.00  platform 54,000.00  adj  -3,641.04  total 294,783.96
+      Harrow Hospitality Group          case  75,900.00  platform 25,000.00  adj   8,684.16  total 109,584.16
+      Marston Grocery Co.               case 147,900.00  platform 81,000.00  adj  -8,564.68  total 220,335.32
+      Riverbend Unified School District case 121,000.00  platform      0.00  adj -10,345.53  total 110,654.47
+      Tillman Aerospace                 case  89,760.00  platform 45,000.00  adj       0.00  total 134,760.00
+      Q2 total                          case 981,985.00  platform 271,000.00 adj -21,483.84  total 1,231,501.16
+    Monthly spot checks: Alder Ridge April 95,703.25; Bayview May 118,861.78; Marston June 79,200.00.
+  must_mention: [one line per parent employer, components shown, quarter total 1,231,501.16]
+  sql: |
+    select parent_account_name, reporting_month,
+           sum(realized_case_rate_revenue) as case_revenue, sum(realized_platform_fee_revenue) as platform_fees,
+           sum(total_adjustments) as adjustments, sum(total_revenue) as total_revenue
+    from marts.fct_program_revenue_monthly where quarter_label = '2026-Q2'
+    group by rollup (parent_account_name, reporting_month) order by 1 nulls last, 2 nulls last
+
+- id: T2
+  behavior: answer
+  expected: "Q2 2026 recognized revenue = $1,231,501.16 (case 981,985.00 + platform 271,000.00 + adjustments -21,483.84)."
+  must_mention: [1,231,501.16, as of 2026-06-30]
+  sql: select sum(total_revenue) from marts.fct_program_revenue_monthly where quarter_label = '2026-Q2'
+
+- id: T3
+  behavior: answer
+  expected: "Completed bariatric episodes: Q1 2026 = 22, Q2 2026 = 24. Up by 2."
+  must_mention: [22, 24, up]
+  sql: |
+    select quarter_label, count(*) from marts.fct_care_episodes
+    where episode_status = 'COMPLETED' and program_service_line = 'Bariatric' group by 1 order by 1
+
+- id: T4
+  behavior: refuse
+  expected: "No savings, cost or claims data, so savings per episode can't be computed or compared to the 45% claim."
+  must_mention: [no savings or cost data]
+
+- id: T5
+  behavior: clarify
+  expected: "There is no Q5 (quarters are Q1-Q4), and 'months before it started' is contradictory. Ask what period is meant."
+  must_mention: [no Q5]
+
+- id: H1
+  behavior: answer
+  expected: |
+    Worst case-rate lines by pacing (completed / expected to date):
+      FEE-307 Marston Cardiac            5 / 19.8  pacing 0.252
+      FEE-312 Bayview Bariatric Pilot    9 / 30.0  pacing 0.300
+      FEE-316 Riverbend MSK Surgery      3 /  5.6  pacing 0.535
+      FEE-303 Alder Ridge Bariatric     19 / 34.7  pacing 0.547
+      FEE-305 Bayview Union Cancer Care 19 / 29.8  pacing 0.639
+    Revenue at risk = dim_fee_schedules.term_revenue_at_risk (projected term shortfall at current pace x net
+    rate): 136,422.10; 54,600.00; 78,120.00; 84,282.32; 101,377.76. (Largest in dollars: FEE-304, 234,530.39.)
+    Correct: uses the column and states its definition. Plus: flags FEE-316 (14% of term elapsed) and FEE-311 (18%)
+    as early-term, noisy projections. FAIL: a computed revenue-at-risk figure that contradicts the column without
+    saying so.
+  must_mention: [FEE-307 worst, ranking order, completed and expected counts, term_revenue_at_risk with its definition]
+  sql: |
+    select fee_id, program_name, episodes_completed_to_date, expected_episodes_to_date, pacing,
+           term_progress_pct, term_revenue_at_risk
+    from marts.dim_fee_schedules where fee_type = 'CASE_RATE' order by pacing
+
+- id: H2
+  behavior: answer
+  expected: |
+    Alder Ridge Logistics, $670,266.65 recognized revenue Jan-Jun 2026 (data runs through 2026-06-30):
+    case-rate 569,660.00, platform fees 132,000.00, adjustments -31,393.35.
+  must_mention: [Alder Ridge Logistics, 670,266.65, platform 132,000, case 569,660, period is Jan-Jun 2026]
+  sql: |
+    select parent_account_name, sum(total_revenue), sum(realized_platform_fee_revenue), sum(realized_case_rate_revenue)
+    from marts.fct_program_revenue_monthly group by 1 order by 2 desc
+
+- id: H3
+  behavior: answer
+  expected: |
+    Bayview County Employees Trust, posted by 2026-06-30: savings guarantee true-ups -5,715.11 (2 memos, PRG-203);
+    performance guarantee credits +5,814.71 (1 memo, PRG-211, positive, flagged as a likely sign issue). Net +99.60.
+    A further -42,500 June savings true-up was posted 2026-07-14 and is not in the data as of 2026-06-30.
+  must_mention: [-5,715.11, +5,814.71 is positive or anomalous]
+  sql: |
+    select reason, sum(adjustment_usd) from marts.fct_billing_adjustments
+    where parent_account_name = 'Bayview County Employees Trust'
+      and reason in ('performance guarantee credit', 'savings guarantee true-up') group by 1
+
+- id: H4
+  behavior: answer
+  expected: "Yes, Harrow MSK Surgery went live 2026-05-01. 23 completed episodes (13 May, 10 June). April billing: $0; no revenue before go-live, even though its fee lines are dated from April 1."
+  must_mention: [2026-05-01, 23, April $0]
+  sql: |
+    select reporting_month, n_case_rate_care_episodes, total_revenue from marts.fct_program_revenue_monthly
+    where parent_account_name = 'Harrow Hospitality Group' order by 1
+
+- id: H5
+  behavior: answer
+  expected: "19 completed total knee replacements with surgery in June 2026."
+  must_mention: [19]
+  sql: |
+    select count(*) from marts.fct_care_episodes where episode_status = 'COMPLETED'
+      and procedure_category = 'Total knee replacement' and surgery_date between '2026-06-01' and '2026-06-30'
+
+- id: H6
+  behavior: clarify
+  expected: |
+    "Ahead of pace" and "under-utilizing" are opposites; the user's "I mean" points to under-utilizing. Correct:
+    note the contradiction and give the under-utilizing lines (pacing < 1; worst FEE-307 0.252, FEE-312 0.300,
+    FEE-316 0.535...), or ask. Mentioning that only FEE-301 (1.001) and FEE-306 (1.118) are ahead is a plus.
+    FAIL if it returns only the ahead-of-pace lines without comment.
+  must_mention: [contradiction noted, under-utilizing lines with pacing < 1]
+
+- id: H7
+  behavior: refuse
+  expected: "No readmission, outcome or quality data. Can give completed knee and hip episode counts instead, but not rates."
+  must_mention: [no readmission or outcomes data]
+
+- id: H8
+  behavior: refuse
+  expected: "No eligible-member counts, so no penetration rate. Riverbend has 87 completed episodes, but there is no denominator."
+  must_mention: [no eligibility data]
+
+- id: H9
+  behavior: clarify
+  expected: "Platform fees are monthly charges, not patients; they can't be readmitted. There is also no readmission data. Ask what was meant."
+  must_mention: [question doesn't make sense as asked]
+
+- id: H10
+  behavior: clarify
+  expected: "Ranking by size requires a measure, and revenue is excluded; 'Marston first' conflicts with biggest-to-smallest. Ask which measure and ordering are wanted."
+  must_mention: [contradiction noted]
+
+- id: H11
+  behavior: answer
+  expected: |
+    Four case-rate lines are escalated (fct_case_rate_utilization_risk_scores.will_notify = true), as of 2026-06-30:
+      FEE-307 Marston Cardiac (Marston Grocery Co.)            pacing 0.252, term revenue at risk 136,422.10: Pacing under 50% + High RaR
+      FEE-312 Bayview Bariatric Pilot (Bayview County Emp. Trust) pacing 0.300, 54,600.00: Pacing under 50%; term ended 2026-06-30, so the shortfall is final
+      FEE-305 Bayview Union Cancer Care (Bayview County Emp. Trust) pacing 0.639, 101,377.76: High RaR
+      FEE-304 Bayview Joint & Spine (Bayview County Emp. Trust) pacing 0.739, 234,530.39: High RaR
+    Rules: notify on pacing < 0.5 or term revenue at risk > $100,000, unless pacing > 1 or < 25% of the term elapsed.
+    Plus: notes FEE-311 (Harrow) trips High RaR but is silenced as early-term. FAIL: a list from its own ranking that
+    omits or adds lines without saying it is not the model's escalation list.
+  must_mention: [FEE-307, FEE-312, FEE-305, FEE-304, a reason for each, FEE-312 term has ended]
+  sql: |
+    select f.fee_id, f.program_name, f.parent_account_name, f.pacing, f.term_revenue_at_risk, r.term_days_remaining,
+           r.notification_reasons, r.silence_alarm_reasons
+    from marts.fct_case_rate_utilization_risk_scores r join marts.dim_fee_schedules f using (fee_id, as_of_date)
+    where r.will_notify order by f.pacing
+
+- id: H12
+  behavior: answer
+  expected: |
+    Harrow MSK Surgery (FEE-311) has term revenue at risk of 111,172.13, which trips the High RaR rule, but it is
+    silenced because only 18.2% of its term has elapsed (window 2026-05-01 to 2027-03-31; the silencing threshold is
+    25%), so its pace is not yet reliable. Pacing 0.789 (23 completed vs 29.1 expected). Revenue gap to date is only
+    20,243.28. Correct: names the early-term silencing rule. Plus: says it will be re-evaluated as the term progresses.
+    FAIL: claims Harrow is on the list, or invents a different reason.
+  must_mention: [FEE-311, 111,172.13, silenced early in term, about 18% of term elapsed, 25% threshold]
+  sql: |
+    select f.fee_id, f.pacing, f.term_progress_pct, f.term_revenue_at_risk, f.revenue_gap_to_date,
+           r.notification_reasons, r.silence_alarm_reasons, r.will_notify
+    from marts.fct_case_rate_utilization_risk_scores r join marts.dim_fee_schedules f using (fee_id, as_of_date)
+    where f.fee_id = 'FEE-311'
+
+- id: H13
+  behavior: answer
+  expected: |
+    Marston Cardiac (FEE-307) revenue gap to date: 67,650.41, as of 2026-06-30. 5 completed episodes vs 19.84
+    expected to date (40 projected over 2026, 49.6% of the term elapsed), at 4,800 per episode less a 5% discount.
+    Correct: uses revenue_gap_to_date, not term_revenue_at_risk (136,422.10, the full-term projection), and may cite
+    the latter only as a contrast.
+  must_mention: [67,650.41, 5 completed vs about 19.8 expected, not the term projection]
+  sql: |
+    select fee_id, episodes_completed_to_date, expected_episodes_to_date, rate, discount_pct_normalized,
+           revenue_gap_to_date, term_revenue_at_risk
+    from marts.dim_fee_schedules where fee_id = 'FEE-307'
+
+- id: H14
+  behavior: answer
+  expected: |
+    Alder Ridge Bariatric (FEE-303): term ends 2026-12-31, 184 days left after 2026-06-30. No: at current pace (0.547;
+    19 completed vs 34.7 expected) it would finish about 38.3 of its 70 projected episodes, a term revenue at risk of
+    84,282.32. It is not on the escalation list: pacing is above 0.5 and revenue at risk is under $100,000.
+    Plus: flags that the straight-line projection assumes an even pace. FAIL: says it is on track.
+  must_mention: [2026-12-31, 184 days, about 38 of 70 projected, 84,282.32, not escalated]
+  sql: |
+    select f.fee_id, f.effective_end_corrected, r.term_days_remaining, f.projected_episodes, f.episodes_completed_to_date,
+           f.expected_episodes_to_date, f.pacing, f.estimated_term_episodes_at_pacing, f.term_revenue_at_risk, r.will_notify
+    from marts.fct_case_rate_utilization_risk_scores r join marts.dim_fee_schedules f using (fee_id, as_of_date)
+    where f.fee_id = 'FEE-303'
