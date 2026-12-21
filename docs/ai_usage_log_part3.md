@@ -65,4 +65,5 @@ Part 3 runs on branch `part3-llm-pipeline`, so its entries live here rather than
    - **Validated:** `dbt build` PASS=185, WARN=19, ERROR=0; all three static checks pass; the SQL for every expected answer runs and its values match the marts.
    - **Not done:** an eval run on H11–H14.
    - **Flagged for Eric:** `revenue_gap_to_date` is 0, not null, on the 5 platform-fee lines (same `greatest()` NULL issue); covered by a warn test.
+   - **Follow-up:** Eric fixed `revenue_gap_to_date` on main (b300dd7). Rebased again and promoted its case-rate-only test to `error`. Build PASS=186, WARN=18, ERROR=0. Platform-fee lines are now null for both risk columns. Static checks pass.
    - **Accepted / rejected:** _pending Eric's review_

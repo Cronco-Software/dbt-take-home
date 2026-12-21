@@ -335,11 +335,8 @@ models:
               name: dim_fee_schedules_revenue_gap_to_date_not_negative
               arguments: {expression: "revenue_gap_to_date is null or revenue_gap_to_date >= 0"}
           - expression_is_true:
-              # Known issue, flagged for Eric: DuckDB greatest() skips NULLs, so PLATFORM_FEE lines (null expected
-              # episodes) get 0 instead of null. Warn until the model wraps the expression in a case.
               name: dim_fee_schedules_revenue_gap_to_date_only_on_case_rate
               arguments: {expression: "fee_type = 'CASE_RATE' or revenue_gap_to_date is null"}
-              config: {severity: warn}
 
   - name: fct_case_rate_utilization_risk_scores
     description: >
