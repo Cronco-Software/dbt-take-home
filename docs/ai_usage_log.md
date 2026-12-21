@@ -224,3 +224,17 @@ Running log for findings.md §4b (AI usage) and §4c (one catch). One entry per 
     - **Produced:** a review, with no file changes. 2a is unchanged since entry 26: no adjustments column and no quarter total. 2b now runs and FEE-312 escalates, but `expected_episodes` is still full-term `projected_episodes`; it outputs two revenue-at-risk columns while the High RaR rule uses the extrapolated one; the sort is still `pacing desc`; it shows the child account rather than the employer (EMP-102 prints as lowercase "alder ridge logistics"); the floats are not rounded. Outside Part 2: `models/marts/` has no YAML (no descriptions, grain or tests), which the brief requires.
     - **Validated:** `dbt build` passes; `scripts/export_analyses.py` wrote q2a with 17 rows and q2b with 11, exit 0. Read the CSVs directly.
     - **Accepted / rejected:** lgtm
+
+30. **Clean-clone test** (2026-12-21, Claude Code / Claude Opus 5.5)
+    - **Asked:** verify that the repo can be cloned and run using only the README.
+    - **Produced:** a fresh clone of `origin/main` (eee2c41) into a scratch directory. Ran the README commands verbatim in a clean shell (`env -i`, no profile, a bare Python 3.13.7 on PATH; the project's existing venv excluded).
+    - **Validated:**
+      - `pip install --require-hashes` succeeded
+      - `dbt build` PASS=186, WARN=18, ERROR=0
+      - `dbt docs generate` wrote the catalog
+      - `export_analyses.py` wrote both CSVs, byte-identical to the committed `outputs/`, and the working tree was clean afterwards
+      - Part 3 static checks pass on the fresh DB
+      - macOS: every pin resolves to a macOS arm64 and x86_64 wheel except `dbt-core-experimental-parser`, which is a pure-Python sdist; no darwin-only dependencies
+    - **Not tested:** an actual Mac.
+    - **README gaps found:** the `<repo-url>` placeholder and the two TODO sections (overview; LLM usage).
+    - **Accepted / rejected:** lgtm
