@@ -223,4 +223,4 @@ Running log for findings.md §4b (AI usage) and §4c (one catch). One entry per 
     - **Asked:** one final review of the 2a and 2b analyses.
     - **Produced:** a review, with no file changes. 2a is unchanged since entry 26: no adjustments column and no quarter total. 2b now runs and FEE-312 escalates, but `expected_episodes` is still full-term `projected_episodes`; it outputs two revenue-at-risk columns while the High RaR rule uses the extrapolated one; the sort is still `pacing desc`; it shows the child account rather than the employer (EMP-102 prints as lowercase "alder ridge logistics"); the floats are not rounded. Outside Part 2: `models/marts/` has no YAML (no descriptions, grain or tests), which the brief requires.
     - **Validated:** `dbt build` passes; `scripts/export_analyses.py` wrote q2a with 17 rows and q2b with 11, exit 0. Read the CSVs directly.
-    - **Accepted / rejected:** _pending_
+    - **Accepted / rejected:** lgtm

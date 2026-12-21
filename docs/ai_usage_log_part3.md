@@ -66,7 +66,7 @@ Part 3 runs on branch `part3-llm-pipeline`, so its entries live here rather than
    - **Not done:** an eval run on H11–H14.
    - **Flagged for Eric:** `revenue_gap_to_date` is 0, not null, on the 5 platform-fee lines (same `greatest()` NULL issue); covered by a warn test.
    - **Follow-up:** Eric fixed `revenue_gap_to_date` on main (b300dd7). Rebased again and promoted its case-rate-only test to `error`. Build PASS=186, WARN=18, ERROR=0. Platform-fee lines are now null for both risk columns. Static checks pass.
-   - **Accepted / rejected:** _pending Eric's review_
+   - **Accepted / rejected:** revisions handled via pr comments
 
 8. **Remove demo-specific observations from the LLM-facing docs** (2026-12-21, Claude Code / Claude Opus 5.5)
    - **Asked:** take references to specific observations in the demo data out of the marts YAML (overfit, not production-appropriate), and update `llm_guide` and `AGENTS.md` to match.
@@ -77,10 +77,10 @@ Part 3 runs on branch `part3-llm-pipeline`, so its entries live here rather than
      - `check_consistency.py`: reads the as-of date from `dbt_project.yml`, requires `llm_guide` to render it, and fails if AGENTS.md or the marts YAML hardcodes entity ids or dates.
    - **Validated:** `dbt build` PASS=186, WARN=18, ERROR=0; all three static checks pass; no persisted mart comment or guide topic contains a demo id, employer name or dollar figure; the new check fails when a fee id is added to AGENTS.md.
    - **Not done:** an eval re-run. Earlier passes on T1 and H4 (Harrow's missing April) may have leaned on the removed examples.
-   - **Accepted / rejected:** _pending Eric's review_
+   - **Accepted / rejected:** revisions handled via pr comments
 
 9. **Eval run 05** (2026-12-21, Claude Code / Claude Opus 5.5 orchestrating; Claude Sonnet 5.5 answering)
    - **Asked:** force-push the rebased branch, then re-run the full eval.
    - **Produced:** force-pushed `part3-llm-pipeline` (0049342); ran all 19 questions; scored them in `evals/results/run_05.md`.
    - **Validated:** each answer scored by hand against `evals/expected/answers.yaml`. Tuning 5/5, held-out 13/14, 0 confident wrong numbers. H10 failed (contradiction not named); H12 has a prose error about the term length; T1 hedged on Harrow's go-live after the example was removed.
-   - **Accepted / rejected:** _pending Eric's review_
+   - **Accepted / rejected:** revisions handled via pr comments
