@@ -5,7 +5,7 @@ The assumptions.md doc is a running log of decisions made while working on the p
 
 ## Analytics engineering strategy 💁‍♂️
 
-### First three things, in order
+### First three things, in order 💁‍♂️
 
 Note:  I am interpreting the " . . .these five sources are all you have." to mean these five sources exist in a data platform of some kind where data governance, access control, backups, ect. are already taken care of and we get updates to source data at least daily.  Otherwise, yeah, let's do that first.  
 
@@ -22,11 +22,11 @@ This isn't a waterfall list; we can, and should, work on all of these asynchrono
     - these test failures need to be visible to us, but shouldn't end up as red-alert style pipeline failures
 This ultimately unblocks us. Our data is more trustworthy and we spend less time on pipeline issues that we can't fix. 
 
-### One canonical metric
+### One canonical metric 💁‍♂️
 
 **Revenue at Risk** RaR applies only to cate rate fee lines, and represents the projected shortfall over the fee line term if the current pacing is maintained through the term period.  This definition is likely owned by finance, but I could also see a universe where this is owned by sales (or whomever is coming up with the projected care episodes in the first place.)  My intuition is that this definition lives in its own macro, and that macro get's applied at the fee line level.  Rolling it up to the account or employer might be tricky because of how the discount gets applied, but I could see this macro being used in a pricing tool that helps folks set discounts or suggests projected care episodes for new fee lines based on historical data for that account.
 
-### Keeping the revenue number from changing silently
+### Keeping the revenue number from changing silently 💁‍♂️
 
 There is probably quite a bit of dev-ops work to be done before onboarding new contributors.  My general philosophy is that my coworkers are well-intentioned professionals who care about the job as much as I do. At a minimum to ensure that changes to revenue calculations are intentional:
 - Set clear expectations on modeling standards, naming conventions, and testing.
@@ -35,11 +35,11 @@ There is probably quite a bit of dev-ops work to be done before onboarding new c
 - Important metrics get unit tests, and changing unit test should be something that only happens when definitions change OR we have a new edge case to account for
 - Monitor data drift with a tool like Great Expectations or Monte Carlo so we know if something does change and can react ASAP
 
-### What I would not build in Q1
+### What I would not build in Q1 💁‍♂️
 
 More than one dashboard.  We have a lot of work to do onboarding new data sources, learning the business, and maturing our engineering workflows.  By the end of Q1 we will have an executive-level dashboard that we can stand behind, with a backlog of new dashboards to create once we have more data sources onboard.
 
-## 4b. AI usage log
+## 4b. AI usage log 💁‍♂️
 
 For the agent work I used Claude Code with Opus5.5.  Fee free to check out the detail ai_usage_log.md and ai_usage_log_part3.md docs for a detail list of every action taken by Claude
 
@@ -57,33 +57,33 @@ For the agent work I used Claude Code with Opus5.5.  Fee free to check out the d
     - The plan was executed by a background agent, notifying me when a PR was ready to approve
     - You can see the ai_usage_log_part3.md for details
 
-## 4c. One catch
+## 4c. One catch 💁‍♂️
 
 Without specific instructions to do otherwise claude-generated model and column descriptions are generated for the wrong audience.  They are not inaccurate exactly, but will often include specific observations from the data used at dev-time.  This causes down-stream affects on data agents in production, since the semantic layers are "overfit" (for lack of a better term) on dev data and performs poorly encountering novel data.
 
 That and 🤖 loves to add noisy tests.
 
 
-## Part 3. LLM-ready pipeline
+## Part 3. LLM-ready pipeline 💁‍♂️
 
 The llm_pipeline_design.md doc is a 🤖 generated summary of the design.  The human tl;dr: version is:
 - an AGENTS.md file in root of the repo with specific instructions for data agents
 - the llm_guide mart model intended to approximate the semantic layer available data agent platforms
 - an evaluation question set with llm-as-judge scoring mechanism
 
-### What I changed and why
+### What I changed and why 💁‍♂️
 
 The most impactful change I had to do manually was iterate on the instructions used to generate the model descriptions.  The AGENTS.md instructions and llm_guide semantic data were both iterated upon by the development agent using a maximum of 20 cycles.
 
-### How I checked that it works
+### How I checked that it works 💁‍♂️
 
 I added to the evaluation set, and also tested it manually via claude on sonet5.5 in a clean clone of the repo.
 
-### What I would need before Finance relied on an LLM for a number
+### What I would need before Finance relied on an LLM for a number 💁‍♂️
 
 I would need more robust evaluation question set, with input from both finance and client success on what questions we should and should not be able to answer.
 
-## 2c. Data quality register (some 💁‍♂️ mostly 🤖)
+## 2c. Data quality register 🤖
 
 ### DQ-01: Exact duplicate rows in the episode status log
 
